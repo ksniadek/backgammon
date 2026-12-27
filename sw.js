@@ -1,6 +1,6 @@
 /* Backgammon PWA service worker: caches the app shell so the home-screen
    app keeps working even when the Mac server is offline. */
-const CACHE = "backgammon-v3";  // bump on every published release so clients refresh
+const CACHE = "backgammon-v4";  // bump on every published release so clients refresh
 const ASSETS = [
   "./backgammon_gui.html",
   "./manifest.webmanifest",
@@ -24,12 +24,26 @@ self.addEventListener("activate", (e) => {
 });
 
 self.addEventListener("fetch", (e) => {
-  e.respondWith(
-    caches.match(e.request).then((hit) => {
-      if (hit) return hit;
-      return fetch(e.request).then((res) => {
+  const req = e.request;
+  if (req.mode === "navigate") {
+    // network-first for the document: always the freshest build when online,
+    // falls back to the cache when offline. This is what keeps installed
+    // home-screen apps in sync after every release.
+    e.respondWith(
+      fetch(req).then((res) => {
         const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        caches.open(CACHE).then((c) => c.put(req, copy));
+        return res;
+      }).catch(() => caches.match(req).then((hit) => hit || caches.match("./backgammon_gui.html")))
+    );
+    return;
+  }
+  e.respondWith(
+    caches.match(req).then((hit) => {
+      if (hit) return hit;
+      return fetch(req).then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy));
         return res;
       }).catch(() => caches.match("./backgammon_gui.html"));
     })
