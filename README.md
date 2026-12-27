@@ -1,5 +1,10 @@
 # Backgammon — play against the computer
 
+**Permanent web version (install this on the iPad):**
+https://ksniadek.github.io/backgammon/
+Opened from that HTTPS address, the home-screen app is a true offline PWA:
+it keeps working with the Mac off, through iPad reboots, anywhere.
+
 Two versions of the same game (identical rules and computer opponent):
 
 | File | What it is | Where to run it |
