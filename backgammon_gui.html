@@ -24,7 +24,11 @@
     --text: #e8e6e0;
     --dim: #9aa3b2;
   }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent;
+    /* kill text selection/carets everywhere: iPadOS reads a caret as "typing"
+       and pops its "you are typing while in full screen" alert mid-game */
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    touch-action: manipulation; }
   html, body {
     margin: 0; padding: 0;
     -webkit-text-size-adjust: 100%;
@@ -262,7 +266,7 @@
   <div id="hint-chips"></div>
   <div id="board"></div>
   <div id="message"></div>
-  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); Black travels the reverse circuit. Tap Roll at the start of each turn — in vs-human mode both players tap it. New Game asks whether to play vs Computer or human vs human (pass & play). Undo takes back your last move (after the computer replies, it takes back the whole exchange). <span style="opacity:.6">build 2026-12-27f</span></footer>
+  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); Black travels the reverse circuit. Tap Roll at the start of each turn — in vs-human mode both players tap it. New Game asks whether to play vs Computer or human vs human (pass & play). Undo takes back your last move (after the computer replies, it takes back the whole exchange). <span style="opacity:.6">build 2026-12-27g</span></footer>
 </div>
 <div id="overlay" class="hidden">
   <div id="overlay-box">
@@ -1322,15 +1326,22 @@ function fitBoard() {
   // board aspect ratio is 3:2 — width = 1.5 * available height
   boardEl.style.width = Math.max(240, Math.min(availW, 1.5 * availH)) + "px";
 }
+// touch devices (iPad/iPhone): the CSS fit mode alone fills the screen.
+// Never ask for native fullscreen there — iPadOS treats it as a fullscreen
+// context and pops its "you are typing while in full screen" alert on taps.
+const isTouchDevice = () => (navigator.maxTouchPoints || 0) > 1 ||
+  (window.matchMedia && matchMedia("(pointer: coarse)").matches);
 function toggleFullscreen() {
   const on = !document.documentElement.classList.contains("fs");
   document.documentElement.classList.toggle("fs", on);
   $("#btn-fs").textContent = on ? "⤡" : "⛶";
   $("#btn-fs").title = on ? "Exit fullscreen" : "Fullscreen";
-  try {
-    if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
-    else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  } catch (err) {}
+  if (!isTouchDevice()) {
+    try {
+      if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+      else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    } catch (err) {}
+  }
   fitBoard();
   requestAnimationFrame(fitBoard);
   setTimeout(fitBoard, 350);  // re-fit once the viewport settles
@@ -1371,6 +1382,14 @@ document.addEventListener("focusin", (e) => {
     try { t.blur(); } catch (err) {}
   }
 });
+// extra guard: after any tap, drop focus back to the document so nothing can
+// ever summon the soft keyboard (iPadOS alerts about "typing" in fullscreen)
+document.addEventListener("pointerup", () => {
+  const a = document.activeElement;
+  if (a && a !== document.body && a !== document.documentElement) {
+    try { a.blur(); } catch (err) {}
+  }
+}, true);
 // the ⛶ button now works on every platform: it switches to the CSS fit mode
 // (html.fs), not Safari's fullscreen, so iPadOS keyboard restrictions don't
 // apply and the button stays visible on iOS too
