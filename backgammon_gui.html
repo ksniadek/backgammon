@@ -27,6 +27,7 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; padding: 0;
+    -webkit-text-size-adjust: 100%;
     background: var(--bg); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     -webkit-user-select: none; user-select: none;
@@ -43,7 +44,11 @@
     align-items: center; justify-content: center;
   }
   h1 { font-size: 1.15rem; letter-spacing: 2px; margin: 0; color: var(--gold); font-weight: 700; }
-  #status { font-size: 0.95rem; color: var(--text); min-width: 220px; text-align: center; }
+  #status { font-size: 0.95rem; color: var(--text); min-width: 220px; text-align: center;
+    height: 1.5em; line-height: 1.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 700px) {
+    #status { height: 3em; line-height: 1.5em; white-space: normal; }
+  }
   #status.you { color: #9be29b; }
   #status.comp { color: #e2b49b; }
   .hud { display: flex; gap: 14px; align-items: center; font-size: 0.9rem; color: var(--dim); flex-wrap: wrap; justify-content: center; }
@@ -51,15 +56,15 @@
   /* dice live on the board, middle-right, like dice thrown onto the board */
   #dice {
     position: absolute; right: 0.6%; top: 50%; transform: translateY(-50%);
-    display: flex; gap: 8px; align-items: center; justify-content: center;
-    font-size: clamp(2rem, 5.5vw, 3.4rem); line-height: 1; z-index: 6;
-    background: rgba(14, 18, 26, 0.78); border-radius: 14px; padding: 8px 12px;
+    display: flex; gap: 6px; align-items: center; justify-content: center;
+    font-size: clamp(3rem, 8vw, 5.6rem); line-height: 1; z-index: 6;
+    background: rgba(14, 18, 26, 0.78); border-radius: 14px; padding: 6px 8px;
     box-shadow: 0 6px 18px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08);
     pointer-events: none;
   }
   #dice:empty { display: none; }
   #dice .used { opacity: 0.22; }
-  #dice.tumbling span { display: inline-block; animation: tumble 0.5s ease-in-out infinite; }
+  #dice.tumbling span { display: inline-block; animation: tumble 0.35s ease-in-out infinite; }
   #dice.tumbling span:nth-child(2) { animation-delay: 0.13s; }
   #dice.tumbling span:nth-child(3) { animation-delay: 0.07s; }
   #dice.tumbling span:nth-child(4) { animation-delay: 0.2s; }
@@ -72,7 +77,7 @@
   button {
     background: #2a3140; color: var(--text); border: 1px solid #3d4658;
     border-radius: 10px; padding: 8px 16px; font-size: 0.95rem; cursor: pointer;
-    touch-action: manipulation;
+    touch-action: manipulation; -webkit-touch-callout: none;
   }
   button:active { transform: scale(0.97); }
   button:disabled { opacity: 0.4; cursor: default; }
@@ -89,7 +94,7 @@
     width: min(97vw, 1100px);
     aspect-ratio: 3 / 2;
     display: grid;
-    grid-template-columns: repeat(6, 1fr) 0.8fr repeat(6, 1fr) 2.2fr;
+    grid-template-columns: repeat(6, 1fr) 0.8fr repeat(6, 1fr) 3fr;
     grid-template-rows: 1fr 10px 1fr;
     background: linear-gradient(160deg, #9a6a3c, #7d5028 60%, #6d4522);
     border-radius: 14px;
@@ -592,15 +597,15 @@ function flyChecker(from, to, cls, cb) {
   let done = false;
   const finish = () => { if (done) return; done = true; el.remove(); cb(); };
   if (el.animate) {
-    const an = el.animate(frames, { duration: 430, easing: "cubic-bezier(.3,.6,.25,1)", fill: "forwards" });
+    const an = el.animate(frames, { duration: 500, easing: "cubic-bezier(.25,.8,.3,1)", fill: "forwards" });
     an.onfinish = finish;
     an.oncancel = finish;
   } else {
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      el.style.transition = "transform 0.43s cubic-bezier(.3,.6,.25,1)";
+      el.style.transition = "transform 0.5s cubic-bezier(.25,.8,.3,1)";
       el.style.transform = "translate(" + dx + "px," + dy + "px)";
     }));
-    setTimeout(finish, 460);
+    setTimeout(finish, 530);
   }
 }
 function runFlights(list, cb) {
@@ -621,13 +626,13 @@ function animateDiceRoll(faces, cb) {
   const tick = () => {
     el.innerHTML = faces.map(() => "<span>" + DIE_FACES[rollDie()] + "</span>").join("");
     n++;
-    if (n >= 16) {
+    if (n >= 10) {
       el.classList.remove("tumbling");
       el.innerHTML = faces.map((d) => '<span class="pop">' + DIE_FACES[d] + "</span>").join("");
       cb();
       return;
     }
-    setTimeout(tick, 45 + n * 10);  // decelerating settle, like dice slowing down
+    setTimeout(tick, 40 + n * 6);  // decelerating settle, like dice slowing down
   };
   tick();
 }
@@ -1188,9 +1193,14 @@ buildBoard();
 // keep the game button-only: never let a stray focus summon the soft keyboard
 // (iPadOS blocks typing in its fullscreen modes and shows an alert then)
 document.querySelectorAll("#controls button").forEach((b) => { b.type = "button"; });
+let touchMode = false;
+document.addEventListener("pointerdown", (e) => { if (e.pointerType && e.pointerType !== "mouse") touchMode = true; }, true);
+document.addEventListener("keydown", () => { touchMode = false; }, true);
 document.addEventListener("focusin", (e) => {
   const t = e.target;
-  if (t && t.tagName !== "BUTTON" && t !== document.body && t !== document.documentElement) {
+  // blur stray focus so the webview never scrolls a focused control into view
+  // (this is what made the fullscreen view jump around on taps)
+  if (t && (touchMode || t.tagName !== "BUTTON") && t !== document.body && t !== document.documentElement) {
     try { t.blur(); } catch (err) {}
   }
 });
