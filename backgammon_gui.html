@@ -47,15 +47,24 @@
   #status.comp { color: #e2b49b; }
   .hud { display: flex; gap: 14px; align-items: center; font-size: 0.9rem; color: var(--dim); flex-wrap: wrap; justify-content: center; }
   .hud b { color: var(--text); }
-  #dice { display: flex; gap: 10px; min-height: 3.6rem; align-items: center; justify-content: center; font-size: clamp(2.6rem, 7vw, 3.8rem); line-height: 1; }
+  /* dice live on the board, middle-right, like dice thrown onto the board */
+  #dice {
+    position: absolute; right: 0.6%; top: 50%; transform: translateY(-50%);
+    display: flex; gap: 8px; align-items: center; justify-content: center;
+    font-size: clamp(2rem, 5.5vw, 3.4rem); line-height: 1; z-index: 6;
+    background: rgba(14, 18, 26, 0.78); border-radius: 14px; padding: 8px 12px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.08);
+    pointer-events: none;
+  }
   #dice .used { opacity: 0.22; }
-  #dice.tumbling span { display: inline-block; animation: tumble 0.28s ease-in-out infinite alternate; }
+  #dice.tumbling span { display: inline-block; animation: tumble 0.5s ease-in-out infinite; }
   #dice.tumbling span:nth-child(2) { animation-delay: 0.13s; }
   #dice.tumbling span:nth-child(3) { animation-delay: 0.07s; }
   #dice.tumbling span:nth-child(4) { animation-delay: 0.2s; }
   @keyframes tumble {
-    from { transform: rotate(-26deg) scale(1.14); }
-    to   { transform: rotate(26deg) scale(0.88); }
+    0%   { transform: rotate3d(1, 1, 0, 0deg) scale(1.08); }
+    50%  { transform: rotate3d(1, 1, 0, 180deg) scale(0.9) translateY(-8px); }
+    100% { transform: rotate3d(1, 1, 0, 360deg) scale(1.08); }
   }
   #controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   button {
@@ -78,7 +87,7 @@
     width: min(97vw, 1100px);
     aspect-ratio: 3 / 2;
     display: grid;
-    grid-template-columns: repeat(6, 1fr) 0.8fr repeat(6, 1fr) 1.15fr;
+    grid-template-columns: repeat(6, 1fr) 0.8fr repeat(6, 1fr) 2.2fr;
     grid-template-rows: 1fr 10px 1fr;
     background: linear-gradient(160deg, #9a6a3c, #7d5028 60%, #6d4522);
     border-radius: 14px;
@@ -86,6 +95,7 @@
     box-shadow: 0 10px 40px rgba(0,0,0,0.55), inset 0 0 0 3px #3a2410, inset 0 0 60px rgba(0,0,0,0.35);
     position: relative;
   }
+  :fullscreen #board { width: min(99vw, calc(1.5 * (100vh - 170px))); }
   .rail { grid-column: 1 / -1; grid-row: 2; background: linear-gradient(#63401f, #4a2d12); }
   .point { position: relative; cursor: pointer; overflow: visible; }
   .point .tri {
@@ -162,8 +172,8 @@
 
   #tray { display: flex; flex-direction: column; cursor: pointer; }
   .tray-half { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; position: relative; }
-  .tray-half.top { background: rgba(0,0,0,0.18); }
-  .tray-half.bot { background: rgba(255,255,255,0.05); }
+  .tray-half.top { background: rgba(0,0,0,0.18); justify-content: flex-start; }
+  .tray-half.bot { background: rgba(255,255,255,0.05); justify-content: flex-end; }
   .tray-half.hl { box-shadow: inset 0 0 0 3px var(--gold); }
   .tray-label { font-size: clamp(8px, 1.5vw, 12px); color: var(--dim); text-align: center; }
   .tray-stack { display: flex; flex-direction: row; flex-wrap: wrap; gap: 2px; justify-content: center; align-content: center; padding: 2px 6px; }
@@ -201,8 +211,8 @@
       <span>Match — You: <b id="hud-you">0</b> · Computer: <b id="hud-comp">0</b></span>
     </div>
     <div id="status">Starting…</div>
-    <div id="dice"></div>
     <div id="controls">
+      <button id="btn-roll" class="primary">Roll</button>
       <button id="btn-double">Double</button>
       <button id="btn-hint">Hint</button>
       <button id="btn-undo" title="Take back your last move">Undo</button>
@@ -214,7 +224,7 @@
   <div id="hint-chips"></div>
   <div id="board"></div>
   <div id="message"></div>
-  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); the computer travels the reverse circuit. Undo takes back your last move (after the computer replies, it takes back the whole exchange). <span style="opacity:.6">build 2026-12-27b</span></footer>
+  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); the computer travels the reverse circuit. Tap Roll at the start of your turn. Undo takes back your last move (after the computer replies, it takes back the whole exchange). <span style="opacity:.6">build 2026-12-27c</span></footer>
 </div>
 <div id="overlay" class="hidden">
   <div id="overlay-box">
@@ -566,14 +576,30 @@ function flyChecker(from, to, cls, cb) {
   el.style.height = size + "px";
   el.style.left = from.left + "px";
   el.style.top = from.top + "px";
+  el.style.willChange = "transform";
   document.body.appendChild(el);
   const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
   const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    el.style.transition = "transform 0.17s cubic-bezier(.45,.1,.55,1)";
-    el.style.transform = "translate(" + dx + "px," + dy + "px)";
-  }));
-  setTimeout(() => { el.remove(); cb(); }, 190);
+  // gentle arc over the board, eased in/out — smoother than a straight slide
+  const lift = Math.min(70, 14 + Math.abs(dx) * 0.12);
+  const frames = [
+    { transform: "translate(0px, 0px) scale(1)" },
+    { transform: "translate(" + (dx / 2) + "px," + (dy / 2 - lift) + "px) scale(1.1)", offset: 0.55 },
+    { transform: "translate(" + dx + "px," + dy + "px) scale(1)" },
+  ];
+  let done = false;
+  const finish = () => { if (done) return; done = true; el.remove(); cb(); };
+  if (el.animate) {
+    const an = el.animate(frames, { duration: 430, easing: "cubic-bezier(.3,.6,.25,1)", fill: "forwards" });
+    an.onfinish = finish;
+    an.oncancel = finish;
+  } else {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      el.style.transition = "transform 0.43s cubic-bezier(.3,.6,.25,1)";
+      el.style.transform = "translate(" + dx + "px," + dy + "px)";
+    }));
+    setTimeout(finish, 460);
+  }
 }
 function runFlights(list, cb) {
   if (!list || !list.length) { cb(); return; }
@@ -720,6 +746,10 @@ function buildBoard() {
     '<div class="tray-half bot" id="tray-white"><div class="tray-stack" id="tray-stack-white"></div><div class="tray-label">You off</div></div>';
   tray.querySelector("#tray-white").addEventListener("click", onTrayClick);
   boardEl.appendChild(tray);
+  // dice display lives on the board (middle-right)
+  const diceEl = document.createElement("div");
+  diceEl.id = "dice";
+  boardEl.appendChild(diceEl);
 }
 
 /* ---------- rendering ---------- */
@@ -785,6 +815,7 @@ function render() {
   $("#btn-hint").disabled = (G.turn !== WHITE || G.over);
   $("#btn-undo").disabled = (G.over || G.busy || G.turn !== WHITE ||
     (undoStack.length === 0 && turnStarts.length <= 1));
+  $("#btn-roll").disabled = (G.over || G.turn !== WHITE || G.diceRem.length > 0 || G.busy);
 }
 
 function renderTrayStack(container, count, cls) {
@@ -980,6 +1011,19 @@ function offerDouble() {
 function startHumanTurn() {
   G.turn = WHITE;
   G.selected = null;
+  G.diceRem = [];
+  legalKey = null;
+  hideHints();
+  $("#btn-roll").disabled = false;
+  setStatus("Your turn — tap Roll to throw the dice.", "you");
+  render();
+  renderDice();
+}
+
+// player-initiated roll at the start of each human turn
+function doHumanRoll() {
+  if (G.over || G.turn !== WHITE || G.diceRem.length || G.busy) return;
+  $("#btn-roll").disabled = true;
   const d1 = rollDie(), d2 = rollDie();
   G.diceRem = (d1 === d2) ? [d1, d1, d1, d1] : [d1, d2];
   turnStarts.push(snap());
@@ -1121,6 +1165,7 @@ window.addEventListener("error", (e) => {
 $("#btn-double").addEventListener("click", offerDouble);
 $("#btn-hint").addEventListener("click", toggleHints);
 $("#btn-undo").addEventListener("click", undo);
+$("#btn-roll").addEventListener("click", doHumanRoll);
 $("#btn-fs").addEventListener("click", () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
