@@ -80,6 +80,7 @@
     background: #2a3140; color: var(--text); border: 1px solid #3d4658;
     border-radius: 10px; padding: 8px 16px; font-size: 0.95rem; cursor: pointer;
     touch-action: manipulation; -webkit-touch-callout: none;
+    white-space: nowrap;  /* labels never wrap onto a second line */
   }
   button:active { transform: scale(0.97); }
   button:disabled { opacity: 0.4; cursor: default; }
@@ -105,6 +106,20 @@
     position: relative;
   }
   :fullscreen #board { width: min(99vw, calc(1.5 * (100vh - 170px))); }
+
+  /* ---------- fullscreen fit mode ----------
+     Toggled by the ⛶ button: the game fills the whole available screen,
+     scrolling is locked (no jumping/wobble) and the board width is fitted
+     to the viewport by fitBoard() in JS. */
+  html.fs, html.fs body { overflow: hidden; height: 100%; }
+  html.fs #app {
+    max-width: none; width: 100vw;
+    height: 100vh; height: 100dvh; min-height: 0;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+    gap: 6px; justify-content: flex-start;
+  }
+  html.fs h1, html.fs footer { display: none; }
+  html.fs header { gap: 4px 10px; }
   .rail { grid-column: 1 / -1; grid-row: 2; background: linear-gradient(#63401f, #4a2d12); }
   .point { position: relative; cursor: pointer; overflow: visible; }
   .point .tri {
@@ -236,7 +251,6 @@
     </div>
     <div id="status">Starting…</div>
     <div id="controls">
-      <button id="btn-mode" title="Switch between vs Computer and human vs human">Mode: vs Computer</button>
       <button id="btn-double">Double</button>
       <button id="btn-hint">Hint</button>
       <button id="btn-undo" title="Take back your last move">Undo</button>
@@ -248,7 +262,7 @@
   <div id="hint-chips"></div>
   <div id="board"></div>
   <div id="message"></div>
-  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); the computer travels the reverse circuit. Tap Roll at the start of each turn. Mode button switches between vs Computer and human vs human (pass & play). Undo takes back your last move (after the computer replies, it takes back the whole exchange). <span style="opacity:.6">build 2026-12-27c</span></footer>
+  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); Black travels the reverse circuit. Tap Roll at the start of each turn — in vs-human mode both players tap it. New Game asks whether to play vs Computer or human vs human (pass & play). Undo takes back your last move (after the computer replies, it takes back the whole exchange). <span style="opacity:.6">build 2026-12-27f</span></footer>
 </div>
 <div id="overlay" class="hidden">
   <div id="overlay-box">
@@ -591,6 +605,7 @@ function flightsForMove(player, src, dst, hit) {
   }
   return list;
 }
+const FLIGHT_MS = 360;  // checker flight time (500 → −20% → −10% = 360)
 function flyChecker(from, to, cls, cb) {
   if (!from || !to) { cb(); return; }
   const el = document.createElement("div");
@@ -614,15 +629,15 @@ function flyChecker(from, to, cls, cb) {
   let done = false;
   const finish = () => { if (done) return; done = true; el.remove(); cb(); };
   if (el.animate) {
-    const an = el.animate(frames, { duration: 500, easing: "cubic-bezier(.25,.8,.3,1)", fill: "forwards" });
+    const an = el.animate(frames, { duration: FLIGHT_MS, easing: "cubic-bezier(.25,.8,.3,1)", fill: "forwards" });
     an.onfinish = finish;
     an.oncancel = finish;
   } else {
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      el.style.transition = "transform 0.5s cubic-bezier(.25,.8,.3,1)";
+      el.style.transition = "transform " + (FLIGHT_MS / 1000) + "s cubic-bezier(.25,.8,.3,1)";
       el.style.transform = "translate(" + dx + "px," + dy + "px)";
     }));
-    setTimeout(finish, 530);
+    setTimeout(finish, FLIGHT_MS + 30);
   }
 }
 function runFlights(list, cb) {
@@ -917,9 +932,9 @@ function setMessage(text) {
   if (text) msgTimer = setTimeout(() => { el.textContent = ""; }, 4000);
 }
 
-function flashPoint(dst) {
+function flashPoint(dst, player) {
   let el = null;
-  if (dst === OFF) el = $("#tray-white");
+  if (dst === OFF) el = player === WHITE ? $("#tray-white") : $("#tray-black");
   else if (pointEls[dst]) el = pointEls[dst];
   if (!el) return;
   el.classList.remove("flash");
@@ -993,12 +1008,17 @@ function onTrayClick() {
 
 function playHumanMove(mv) {
   if (G.busy || !isHumanTurn() || G.over) return;
+  // hvh mode: the human plays BOTH sides, so the mover is whoever's turn it
+  // is — never assume WHITE (that made black's checkers fly as white ones
+  // and committed black's move under white's ownership)
+  const player = G.turn;
   const src = mv[0], dst = mv[1], die = mv[2];
-  const hit = dst !== OFF && G.pos.board[dst] === -1;
+  // a hit means the destination holds an enemy checker (white=+1, black=-1)
+  const hit = dst !== OFF && G.pos.board[dst] === (player === WHITE ? -1 : 1);
   G.busy = true;
-  runFlights(flightsForMove(WHITE, src, dst, hit), () => {
+  runFlights(flightsForMove(player, src, dst, hit), () => {
     G.busy = false;
-    commitMove(WHITE, src, dst, die, hit);
+    commitMove(player, src, dst, die, hit);
   });
 }
 
@@ -1009,7 +1029,7 @@ function commitMove(player, src, dst, die, hit) {
   G.pos = applyMove(G.pos, player, src, dst);
   G.selected = null;
   hideHints();
-  flashPoint(dst);
+  flashPoint(dst, player);
   if (hit) sfx.thud();
   else if (dst === OFF) sfx.bear();
   else sfx.click();
@@ -1032,7 +1052,7 @@ function hideHints() { $("#hint-chips").style.display = "none"; $("#hint-chips")
 
 function toggleHints() {
   const el = $("#hint-chips");
-  if (el.style.display === "flex") { hideHints(); return; }
+  if (el.style.display === "flex") { hideHints(); fitBoard(); return; }
   const seen = {};
   el.innerHTML = "";
   for (const m of currentLegal()) {
@@ -1048,6 +1068,7 @@ function toggleHints() {
     el.appendChild(chip);
   }
   el.style.display = "flex";
+  fitBoard();  // chips take vertical space; re-fit the board around them
 }
 
 function playMoveByLabel(label) {
@@ -1125,7 +1146,9 @@ function beginTurn(player) {
 
 // player-initiated roll at the start of each human turn
 function doHumanRoll() {
-  if (G.over || G.turn !== WHITE || G.diceRem.length || G.busy) return;
+  // any human may roll: in vs-human mode both White AND Black press this button,
+  // so the guard must be isHumanTurn(), not "is it White's turn"
+  if (G.over || !isHumanTurn() || G.diceRem.length || G.busy) return;
   $("#btn-roll").disabled = true;
   const d1 = rollDie(), d2 = rollDie();
   G.diceRem = (d1 === d2) ? [d1, d1, d1, d1] : [d1, d2];
@@ -1230,12 +1253,15 @@ function endGame(winner, declined) {
   }
   G.match[winner] += pts;
   const youWin = winner === WHITE;
-  setStatus(youWin ? "You win!" : "Computer wins.", youWin ? "you" : "comp");
+  // in vs-human mode both sides are people — call them by colour, not "You/Computer"
+  const wName = G.mode === "hvh" ? "White" : (youWin ? "You" : "Computer");
+  const lName = G.mode === "hvh" ? "Black" : (youWin ? "Computer" : "You");
+  setStatus(wName + " wins!", youWin ? "you" : "comp");
   render();
   showOverlay(
-    "<b>" + (youWin ? "🎉 You win" : "Computer wins") + "!</b><br>" +
+    "<b>🎉 " + wName + " wins!</b><br>" +
     kind + " — " + pts + " point" + (pts > 1 ? "s" : "") + ".<br><br>" +
-    "Match — You: <b>" + G.match[WHITE] + "</b> · Computer: <b>" + G.match[BLACK] + "</b>",
+    "Match — " + wName + ": <b>" + G.match[winner] + "</b> · " + lName + ": <b>" + G.match[enemyOf(winner)] + "</b>",
     [
       { label: "New game", primary: true, cb: newGame },
       { label: "Reset match", cb: resetMatch },
@@ -1269,13 +1295,59 @@ window.addEventListener("error", (e) => {
 $("#btn-double").addEventListener("click", offerDouble);
 $("#btn-hint").addEventListener("click", toggleHints);
 $("#btn-undo").addEventListener("click", undo);
-$("#btn-fs").addEventListener("click", () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
-});
-$("#btn-new").addEventListener("click", () => {
-  if (confirm("Start a new game? (Match score is kept.)")) newGame();
-});
+
+/* ---------- fullscreen fit ----------
+   Works on every device: an html.fs class fills the viewport, locks
+   scrolling (nothing can wobble or scroll into view) and fitBoard() sizes
+   the board to exactly the remaining space. On desktop browsers we also
+   ask for native fullscreen; on iPad the class alone does the job. */
+function fitBoard() {
+  const root = document.documentElement;
+  if (!root.classList.contains("fs")) { boardEl.style.width = ""; return; }
+  const app = $("#app");
+  const cs = getComputedStyle(app);
+  boardEl.style.width = "0px";  // collapse the board to measure the rest
+  const gap = parseFloat(cs.rowGap) || 0;
+  const padV = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  const padH = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  let others = 0;
+  for (const child of app.children) {
+    if (child === boardEl) continue;
+    const st = getComputedStyle(child);
+    if (st.display === "none") continue;
+    others += child.getBoundingClientRect().height + gap;
+  }
+  const availH = window.innerHeight - padV - others;
+  const availW = window.innerWidth - padH;
+  // board aspect ratio is 3:2 — width = 1.5 * available height
+  boardEl.style.width = Math.max(240, Math.min(availW, 1.5 * availH)) + "px";
+}
+function toggleFullscreen() {
+  const on = !document.documentElement.classList.contains("fs");
+  document.documentElement.classList.toggle("fs", on);
+  $("#btn-fs").textContent = on ? "⤡" : "⛶";
+  $("#btn-fs").title = on ? "Exit fullscreen" : "Fullscreen";
+  try {
+    if (on && document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+    else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  } catch (err) {}
+  fitBoard();
+  requestAnimationFrame(fitBoard);
+  setTimeout(fitBoard, 350);  // re-fit once the viewport settles
+}
+$("#btn-fs").addEventListener("click", toggleFullscreen);
+window.addEventListener("resize", fitBoard);
+window.addEventListener("orientationchange", () => setTimeout(fitBoard, 400));
+// starting a new game always asks which mode to play (no persistent mode
+// button — the choice lives in the popup)
+function askModeAndNewGame() {
+  showOverlay("Start a new game? (Match score is kept.)<br>How would you like to play?", [
+    { label: "vs Computer", primary: true, cb: () => { G.mode = "cpu"; newGame(); } },
+    { label: "vs Human (pass & play)", cb: () => { G.mode = "hvh"; newGame(); } },
+    { label: "Cancel", cb: () => {} },
+  ]);
+}
+$("#btn-new").addEventListener("click", askModeAndNewGame);
 function syncSoundBtn() { $("#btn-sound").textContent = sfx.isOn() ? "🔊" : "🔇"; }
 $("#btn-sound").addEventListener("click", () => { sfx.setOn(!sfx.isOn()); syncSoundBtn(); });
 document.addEventListener("pointerdown", () => sfx.unlock(), { once: true });
@@ -1299,27 +1371,11 @@ document.addEventListener("focusin", (e) => {
     try { t.blur(); } catch (err) {}
   }
 });
-// on iOS the installed home-screen app is already fullscreen; Safari's own
-// fullscreen mode triggers iPadOS keyboard restrictions, so hide the button there
-const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-  (navigator.maxTouchPoints > 1 && /MacIntel/.test(navigator.platform));
-if (isIOS) $("#btn-fs").style.display = "none";
-function syncModeBtn() {
-  $("#btn-mode").textContent = G.mode === "cpu" ? "Mode: vs Computer" : "Mode: vs Human";
-}
-$("#btn-mode").addEventListener("click", () => {
-  const target = G.mode === "cpu" ? "hvh" : "cpu";
-  showOverlay(
-    "Start a new game in <b>" + (target === "hvh" ? "human vs human (pass & play)" : "human vs computer") + "</b> mode?<br>Match score is kept.",
-    [{ label: "New game", primary: true, cb: () => { G.mode = target; syncModeBtn(); newGame(); } },
-     { label: "Cancel", cb: () => {} }]);
-});
-syncModeBtn();
+// the ⛶ button now works on every platform: it switches to the CSS fit mode
+// (html.fs), not Safari's fullscreen, so iPadOS keyboard restrictions don't
+// apply and the button stays visible on iOS too
 // opening question: pick your mode, the popup closes and the game begins
-showOverlay("How would you like to play?", [
-  { label: "vs Computer", primary: true, cb: () => { G.mode = "cpu"; syncModeBtn(); newGame(); } },
-  { label: "vs Human (pass & play)", cb: () => { G.mode = "hvh"; syncModeBtn(); newGame(); } },
-]);
+askModeAndNewGame();
 </script>
 </body>
 </html>

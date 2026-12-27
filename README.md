@@ -15,10 +15,15 @@ Two versions of the same game (identical rules and computer opponent):
 ## Play on Mac (graphical)
 
 Double-click **backgammon_gui.html** — it opens in your default browser.
-You are white (bottom-left home, points 1–6); tap a point to select your
-checkers, then tap a glowing destination to move. Buttons: **Double**
-(offer the cube), **Hint** (lists legal moves as clickable chips),
-**New Game**.
+White travels the standard circuit (bottom-right home, points 1–6); tap a
+point to select your checkers, then tap a glowing destination to move.
+Buttons: **Double** (offer the cube), **Hint** (lists legal moves as
+clickable chips), **Undo** (take back your last move), **⛶** (fullscreen
+fit: the game fills the whole available screen and nothing scrolls or
+jumps), **New Game** (asks whether to play vs Computer or human vs human
+pass & play), **🔊** (sound).
+Tap **Roll** at the start of every turn — in vs-human mode both White and
+Black tap it.
 
 ## Play on iPad (standalone app)
 
