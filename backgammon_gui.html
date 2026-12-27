@@ -73,7 +73,9 @@
     50%  { transform: rotate3d(1, 1, 0, 180deg) scale(0.9) translateY(-8px); }
     100% { transform: rotate3d(1, 1, 0, 360deg) scale(1.08); }
   }
-  #controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #controls { display: flex; gap: 8px; flex-wrap: nowrap; justify-content: center;
+    max-width: 100%; overflow-x: auto; padding: 2px; }
+  @media (max-width: 900px) { button { padding: 6px 10px; font-size: 0.85rem; } }
   button {
     background: #2a3140; color: var(--text); border: 1px solid #3d4658;
     border-radius: 10px; padding: 8px 16px; font-size: 0.95rem; cursor: pointer;
@@ -149,6 +151,14 @@
     padding: 1px 7px; z-index: 3;
   }
   /* small gold chip on a highlighted destination: which die gets you there */
+  /* the Roll button lives on the board, in the dice slot, when a roll is due */
+  #btn-roll.board-roll {
+    position: absolute; right: 0.6%; top: 50%; transform: translateY(-50%);
+    z-index: 7; background: #3b5e3b; border-color: #4d7a4d; color: #fff;
+    font-size: clamp(1rem, 2.6vw, 1.5rem); font-weight: 700;
+    padding: 10px 22px; border-radius: 14px;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+  }
   .diebadge {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
     background: var(--gold); color: #241a08; font-weight: 700;
@@ -226,7 +236,6 @@
     </div>
     <div id="status">Starting…</div>
     <div id="controls">
-      <button id="btn-roll" class="primary">Roll</button>
       <button id="btn-mode" title="Switch between vs Computer and human vs human">Mode: vs Computer</button>
       <button id="btn-double">Double</button>
       <button id="btn-hint">Hint</button>
@@ -772,6 +781,13 @@ function buildBoard() {
   const diceEl = document.createElement("div");
   diceEl.id = "dice";
   boardEl.appendChild(diceEl);
+  // the Roll button sits in the same slot, shown whenever a roll is due
+  const rollBtn = document.createElement("button");
+  rollBtn.id = "btn-roll";
+  rollBtn.className = "primary board-roll";
+  rollBtn.textContent = "Roll";
+  rollBtn.addEventListener("click", doHumanRoll);
+  boardEl.appendChild(rollBtn);
 }
 
 /* ---------- rendering ---------- */
@@ -854,6 +870,10 @@ function render() {
   $("#btn-undo").disabled = (G.over || G.busy || !isHumanTurn() ||
     (undoStack.length === 0 && turnStarts.length <= 1));
   $("#btn-roll").disabled = (G.over || !isHumanTurn() || G.diceRem.length > 0 || G.busy);
+  // show the board Roll button only while a roll is actually due; the dice
+  // pill takes over its slot during/after the roll
+  $("#btn-roll").style.display =
+    (isHumanTurn() && !G.over && G.diceRem.length === 0 && !G.busy) ? "" : "none";
 }
 
 function renderTrayStack(container, count, cls) {
@@ -972,7 +992,7 @@ function onTrayClick() {
 }
 
 function playHumanMove(mv) {
-  if (G.busy || G.turn !== WHITE || G.over) return;
+  if (G.busy || !isHumanTurn() || G.over) return;
   const src = mv[0], dst = mv[1], die = mv[2];
   const hit = dst !== OFF && G.pos.board[dst] === -1;
   G.busy = true;
@@ -1068,6 +1088,29 @@ function offerDouble() {
 }
 
 /* ---------- turns ---------- */
+// opening roll-off: one die each; the higher die goes first (ties re-roll).
+// In cpu mode a black roll-off hands the first turn to the computer.
+function rollOff() {
+  let d1 = rollDie(), d2 = rollDie();
+  while (d1 === d2) { d1 = rollDie(); d2 = rollDie(); }
+  G.diceRem = [];
+  legalKey = null;
+  hideHints();
+  G.busy = true;
+  render();
+  setStatus("Roll-off — one die each to decide who goes first…", "you");
+  animateDiceRoll([d1, d2], () => {
+    G.busy = false;
+    if (G.over) return;
+    const first = d1 > d2 ? WHITE : BLACK;
+    setMessage(nameOf(first) + " goes first (" + d1 + " vs " + d2 + ").");
+    if (first === WHITE) { beginTurn(WHITE); return; }
+    if (G.mode === "hvh") { beginTurn(BLACK); return; }
+    setStatus("Computer is thinking…", "comp");
+    setTimeout(computerTurn, 600);
+  });
+}
+
 function beginTurn(player) {
   G.turn = player;
   G.selected = null;
@@ -1210,7 +1253,7 @@ function newGame() {
   legalKey = null;
   hideHints();
   setMessage("");
-  beginTurn(WHITE);
+  rollOff();
 }
 
 function resetMatch() {
@@ -1226,7 +1269,6 @@ window.addEventListener("error", (e) => {
 $("#btn-double").addEventListener("click", offerDouble);
 $("#btn-hint").addEventListener("click", toggleHints);
 $("#btn-undo").addEventListener("click", undo);
-$("#btn-roll").addEventListener("click", doHumanRoll);
 $("#btn-fs").addEventListener("click", () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
@@ -1273,7 +1315,11 @@ $("#btn-mode").addEventListener("click", () => {
      { label: "Cancel", cb: () => {} }]);
 });
 syncModeBtn();
-beginTurn(WHITE);
+// opening question: pick your mode, the popup closes and the game begins
+showOverlay("How would you like to play?", [
+  { label: "vs Computer", primary: true, cb: () => { G.mode = "cpu"; syncModeBtn(); newGame(); } },
+  { label: "vs Human (pass & play)", cb: () => { G.mode = "hvh"; syncModeBtn(); newGame(); } },
+]);
 </script>
 </body>
 </html>
