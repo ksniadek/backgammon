@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="format-detection" content="telephone=no,email=no,address=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Backgammon">
@@ -878,6 +879,7 @@ function showOverlay(text, buttons) {
   bx.innerHTML = "";
   for (const b of buttons) {
     const btn = document.createElement("button");
+    btn.type = "button";
     btn.textContent = b.label;
     if (b.primary) btn.className = "primary";
     btn.addEventListener("click", () => {
@@ -1183,6 +1185,20 @@ if ("serviceWorker" in navigator && (location.protocol === "http:" || location.p
 }
 syncSoundBtn();
 buildBoard();
+// keep the game button-only: never let a stray focus summon the soft keyboard
+// (iPadOS blocks typing in its fullscreen modes and shows an alert then)
+document.querySelectorAll("#controls button").forEach((b) => { b.type = "button"; });
+document.addEventListener("focusin", (e) => {
+  const t = e.target;
+  if (t && t.tagName !== "BUTTON" && t !== document.body && t !== document.documentElement) {
+    try { t.blur(); } catch (err) {}
+  }
+});
+// on iOS the installed home-screen app is already fullscreen; Safari's own
+// fullscreen mode triggers iPadOS keyboard restrictions, so hide the button there
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints > 1 && /MacIntel/.test(navigator.platform));
+if (isIOS) $("#btn-fs").style.display = "none";
 startHumanTurn();
 </script>
 </body>
