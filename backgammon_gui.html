@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Backgammon">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<title>Backgammon</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎲</text></svg>">
+<style>
+  :root {
+    --bg: #14181f;
+    --frame: #5d3a1e;
+    --frame-dark: #4a2d15;
+    --felt: #202634;
+    --tri-light: #e9d7b4;
+    --tri-dark: #8a4b2a;
+    --gold: #f0c05a;
+    --text: #e8e6e0;
+    --dim: #9aa3b2;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    touch-action: manipulation;
+  }
+  #app {
+    max-width: 980px; margin: 0 auto;
+    padding: 10px 10px calc(16px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    min-height: 100vh;
+  }
+  header {
+    width: 100%; display: flex; flex-wrap: wrap; gap: 8px 18px;
+    align-items: center; justify-content: center;
+  }
+  h1 { font-size: 1.15rem; letter-spacing: 2px; margin: 0; color: var(--gold); font-weight: 700; }
+  #status { font-size: 0.95rem; color: var(--text); min-width: 220px; text-align: center; }
+  #status.you { color: #9be29b; }
+  #status.comp { color: #e2b49b; }
+  .hud { display: flex; gap: 14px; align-items: center; font-size: 0.9rem; color: var(--dim); flex-wrap: wrap; justify-content: center; }
+  .hud b { color: var(--text); }
+  #dice { display: flex; gap: 6px; min-height: 2.4rem; align-items: center; justify-content: center; font-size: 2.2rem; line-height: 1; }
+  #dice .used { opacity: 0.22; }
+  #controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  button {
+    background: #2a3140; color: var(--text); border: 1px solid #3d4658;
+    border-radius: 10px; padding: 8px 16px; font-size: 0.95rem; cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.primary { background: #3b5e3b; border-color: #4d7a4d; }
+  #hint-chips { display: none; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 900px; }
+  .chip {
+    background: #243044; border: 1px solid #38507a; color: #bcd2f5;
+    border-radius: 999px; padding: 5px 12px; font-size: 0.85rem; cursor: pointer;
+  }
+  .chip:active { transform: scale(0.95); }
+
+  /* ---------- board ---------- */
+  #board {
+    width: min(96vw, 880px);
+    aspect-ratio: 3 / 2;
+    display: grid;
+    grid-template-columns: repeat(6, 1fr) 0.8fr repeat(6, 1fr) 1.15fr;
+    grid-template-rows: 1fr 10px 1fr;
+    background: linear-gradient(160deg, #7a4e28, #5d3a1e 60%, #52331a);
+    border-radius: 14px;
+    padding: 0;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.55), inset 0 0 0 3px #3a2410, inset 0 0 60px rgba(0,0,0,0.35);
+    position: relative;
+  }
+  .rail { grid-column: 1 / -1; grid-row: 2; background: linear-gradient(#3a2410, #2c1b0c); }
+  .point { position: relative; cursor: pointer; overflow: visible; }
+  .point .tri {
+    position: absolute; inset: 0; pointer-events: none;
+  }
+  .point.top .tri { clip-path: polygon(4% 0, 96% 0, 50% 96%); }
+  .point.bottom .tri { clip-path: polygon(50% 4%, 96% 100%, 4% 100%); }
+  .tri.light { background: linear-gradient(var(--tri-light), #d9c49c); }
+  .tri.dark { background: linear-gradient(var(--tri-dark), #6f3a20); }
+  .point.home .tri { filter: saturate(1.15) brightness(1.04); }
+  .plabel {
+    position: absolute; left: 0; right: 0; text-align: center;
+    font-size: clamp(8px, 1.4vw, 11px); color: rgba(255,255,255,0.55);
+    pointer-events: none; z-index: 0;
+  }
+  .point.top .plabel { top: 2px; }
+  .point.bottom .plabel { bottom: 2px; }
+  .stack {
+    position: absolute; left: 8%; right: 8%;
+    display: flex; align-items: center; flex-direction: column;
+    pointer-events: none; z-index: 2;
+  }
+  .point.top .stack { top: 4%; }
+  .point.bottom .stack { bottom: 4%; flex-direction: column-reverse; }
+  .checker {
+    width: 100%; aspect-ratio: 1; border-radius: 50%;
+    position: relative;
+  }
+  .stack .checker + .checker { margin-top: -58%; }
+  .point.bottom .stack .checker + .checker { margin-top: 0; margin-bottom: -58%; }
+  .checker.w {
+    background: radial-gradient(circle at 35% 30%, #ffffff, #e8e2d2 55%, #c9c2ae);
+    box-shadow: inset 0 -2px 4px rgba(0,0,0,0.25), 0 2px 4px rgba(0,0,0,0.45);
+    border: 1px solid #b9b2a0;
+  }
+  .checker.b {
+    background: radial-gradient(circle at 35% 30%, #5a5a64, #26262e 60%, #101014);
+    box-shadow: inset 0 -2px 4px rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.45);
+    border: 1px solid #000;
+  }
+  .count-badge {
+    margin-top: 4px; background: rgba(0,0,0,0.65); color: #fff;
+    border-radius: 999px; font-size: clamp(9px, 1.6vw, 13px);
+    padding: 1px 7px; z-index: 3;
+  }
+  .point.bottom .count-badge { margin-top: 0; margin-bottom: 4px; }
+  .point.hl .tri { filter: brightness(1.35) saturate(1.3); }
+  .point.hl::after {
+    content: ""; position: absolute; inset: 0;
+    box-shadow: inset 0 0 0 3px var(--gold), 0 0 14px rgba(240,192,90,0.55);
+    border-radius: 4px; pointer-events: none; z-index: 4;
+  }
+  .point.sel::after {
+    content: ""; position: absolute; inset: 0;
+    box-shadow: inset 0 0 0 4px #ffd97a, 0 0 22px rgba(255,217,122,0.8);
+    border-radius: 4px; pointer-events: none; z-index: 4;
+  }
+  .point.movable .plabel { color: rgba(255,255,255,0.9); }
+  .point.flash::after {
+    content: ""; position: absolute; inset: 0; border-radius: 4px;
+    box-shadow: inset 0 0 0 3px #7ad1ff; pointer-events: none;
+    animation: fadeout 0.45s ease-out forwards; z-index: 5;
+  }
+  @keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
+
+  .midcell { position: relative; display: flex; flex-direction: column; cursor: pointer;
+    background: linear-gradient(#4c2f16, #3a2410); }
+  .midcell.urgent { box-shadow: inset 0 0 0 3px var(--gold); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.5); } }
+  .barstack { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 6px 0; pointer-events: none; }
+  .barstack .checker { width: 72%; }
+  .barstack .checker + .checker { margin-top: -58%; }
+  .barcount { font-size: clamp(9px, 1.6vw, 12px); color: var(--dim); }
+
+  #tray { display: flex; flex-direction: column; cursor: pointer; }
+  .tray-half { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; position: relative; }
+  .tray-half.top { background: rgba(0,0,0,0.18); }
+  .tray-half.bot { background: rgba(255,255,255,0.05); }
+  .tray-half.hl { box-shadow: inset 0 0 0 3px var(--gold); }
+  .tray-label { font-size: clamp(8px, 1.5vw, 12px); color: var(--dim); text-align: center; }
+  .tray-stack { display: flex; flex-direction: row; flex-wrap: wrap; gap: 2px; justify-content: center; align-content: center; padding: 2px 6px; }
+  .tray-stack .checker { width: clamp(8px, 1.8vw, 16px); }
+
+  .checker.fly { position: fixed; z-index: 60; pointer-events: none; margin: 0; }
+  .tray-half.bearable { box-shadow: inset 0 0 0 2px rgba(240, 192, 90, 0.55); animation: pulse 1.6s ease-in-out infinite; cursor: pointer; }
+  .pop { display: inline-block; animation: popin 0.22s ease-out; }
+  @keyframes popin { from { transform: scale(1.7); } to { transform: scale(1); } }
+  #message { min-height: 1.4em; font-size: 0.9rem; color: var(--gold); text-align: center; }
+
+  /* overlay */
+  #overlay {
+    position: fixed; inset: 0; background: rgba(8,10,14,0.72);
+    display: flex; align-items: center; justify-content: center; z-index: 50;
+    backdrop-filter: blur(3px);
+  }
+  #overlay.hidden { display: none; }
+  #overlay-box {
+    background: #1d2330; border: 1px solid #38415a; border-radius: 16px;
+    padding: 26px 30px; max-width: 420px; text-align: center;
+    box-shadow: 0 18px 60px rgba(0,0,0,0.6);
+  }
+  #overlay-text { font-size: 1.05rem; margin-bottom: 18px; line-height: 1.5; }
+  #overlay-buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  footer { font-size: 0.75rem; color: #5b6472; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>BACKGAMMON</h1>
+    <div class="hud">
+      <span>Cube: <b id="hud-cube">1</b></span>
+      <span>Match — You: <b id="hud-you">0</b> · Computer: <b id="hud-comp">0</b></span>
+    </div>
+    <div id="status">Starting…</div>
+    <div id="dice"></div>
+    <div id="controls">
+      <button id="btn-double">Double</button>
+      <button id="btn-hint">Hint</button>
+      <button id="btn-new">New Game</button>
+      <button id="btn-sound" title="Toggle sound">🔊</button>
+    </div>
+  </header>
+  <div id="hint-chips"></div>
+  <div id="board"></div>
+  <div id="message"></div>
+  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); the computer travels the reverse circuit.</footer>
+</div>
+<div id="overlay" class="hidden">
+  <div id="overlay-box">
+    <div id="overlay-text"></div>
+    <div id="overlay-buttons"></div>
+  </div>
+</div>
+
+<script>
+/* ==== ENGINE-START ==== */
+// Pure game logic — no DOM. Ported from the verified Python engine.
+const WHITE = 0, BLACK = 1, BAR = 24, OFF = 24;
+
+function signOf(p) { return p === WHITE ? 1 : -1; }
+function enemyOf(p) { return p === WHITE ? BLACK : WHITE; }
+
+function initialPosition() {
+  const board = new Array(24).fill(0);
+  board[23] = 2;   // white 2 on point 24
+  board[12] = 5;   // white 5 on point 13
+  board[7] = 3;    // white 3 on point 8
+  board[5] = 5;    // white 5 on point 6
+  board[0] = -2;   // black 2 on point 1
+  board[11] = -5;  // black 5 on point 12
+  board[16] = -3;  // black 3 on point 17
+  board[18] = -5;  // black 5 on point 19
+  return { board: board, bar: [0, 0], off: [0, 0] };
+}
+
+function isBlocked(board, dst, player) {
+  const cell = board[dst];
+  return player === WHITE ? cell <= -2 : cell >= 2;
+}
+
+function entryIdx(player, die) {
+  return player === WHITE ? 24 - die : die - 1;
+}
+
+function canBearOff(board, player, srcIdx, die) {
+  const p = srcIdx + 1;
+  if (player === WHITE) {
+    if (p === die) return true;
+    if (p < die) {
+      for (let i = 0; i < srcIdx; i++) if (board[i] > 0) return false;
+      return true;
+    }
+    return false;
+  } else {
+    if (p + die === 25) return true;
+    if (p + die > 25) {
+      for (let i = srcIdx + 1; i < 24; i++) if (board[i] < 0) return false;
+      return true;
+    }
+    return false;
+  }
+}
+
+function allInHome(board, player) {
+  // True when every checker of `player` sits inside their home board.
+  // White home = points 1-6 (idx 0-5); black home = points 19-24 (idx 18-23).
+  if (player === WHITE) {
+    for (let i = 6; i < 24; i++) if (board[i] > 0) return false;
+    return true;
+  }
+  for (let i = 0; i < 18; i++) if (board[i] < 0) return false;
+  return true;
+}
+
+function legalMoves(pos, player, dice) {
+  const board = pos.board;
+  const moves = [];
+  if (pos.bar[player] > 0) {
+    const seen = {};
+    const uniq = [...new Set(dice)].sort((a, b) => a - b);
+    for (const d of uniq) {
+      if (seen[d]) continue; seen[d] = 1;
+      const idx = entryIdx(player, d);
+      if (!isBlocked(board, idx, player)) moves.push([BAR, idx, d]);
+    }
+    return moves;
+  }
+  // Official rule: bearing off is only allowed once all fifteen checkers
+  // are in the player's home board (and none is on the bar). Without this
+  // gate a die that fits a home-board point could bear a checker off even
+  // while checkers remain on outer points — a premature bear-off.
+  const mayBear = pos.bar[player] === 0 && allInHome(board, player);
+  const uniq = [...new Set(dice)].sort((a, b) => a - b);
+  for (let i = 0; i < 24; i++) {
+    const cell = board[i];
+    if (cell === 0) continue;
+    if ((player === WHITE && cell <= 0) || (player === BLACK && cell >= 0)) continue;
+    for (const d of uniq) {
+      if (player === WHITE) {
+        const dest = i - d;
+        if (dest < 0) {
+          if (mayBear && canBearOff(board, WHITE, i, d)) moves.push([i, OFF, d]);
+        } else if (!isBlocked(board, dest, WHITE)) {
+          moves.push([i, dest, d]);
+        }
+      } else {
+        const dest = i + d;
+        if (dest > 23) {
+          if (mayBear && canBearOff(board, BLACK, i, d)) moves.push([i, OFF, d]);
+        } else if (!isBlocked(board, dest, BLACK)) {
+          moves.push([i, dest, d]);
+        }
+      }
+    }
+  }
+  return moves;
+}
+
+function applyMove(pos, player, src, dst) {
+  const board = pos.board.slice();
+  const bar = pos.bar.slice();
+  const off = pos.off.slice();
+  const s = signOf(player);
+  if (src === BAR) bar[player] -= 1;
+  else board[src] -= s;
+  if (dst === OFF) {
+    off[player] += 1;
+  } else {
+    const cell = board[dst];
+    if ((player === WHITE && cell === -1) || (player === BLACK && cell === 1)) {
+      board[dst] = 0;
+      bar[enemyOf(player)] += 1;
+    }
+    board[dst] = board[dst] + s;
+  }
+  return { board: board, bar: bar, off: off };
+}
+
+function pipCount(pos, player) {
+  let total = pos.bar[player] * 22;
+  for (let i = 0; i < 24; i++) {
+    const cell = pos.board[i];
+    if (player === WHITE && cell > 0) total += cell * (i + 1);
+    else if (player === BLACK && cell < 0) total += (-cell) * (24 - i);
+  }
+  return total;
+}
+
+function madePoints(board, player) {
+  let n = 0;
+  const start = player === WHITE ? 0 : 18;
+  const end = player === WHITE ? 6 : 24;
+  for (let i = start; i < end; i++) {
+    const cell = board[i];
+    if ((player === WHITE && cell >= 2) || (player === BLACK && cell <= -2)) n++;
+  }
+  return n;
+}
+
+function blotCount(board, player) {
+  let n = 0;
+  for (const cell of board) {
+    if ((player === WHITE && cell === 1) || (player === BLACK && cell === -1)) n++;
+  }
+  return n;
+}
+
+function evaluate(pos, forPlayer) {
+  const w = pipCount(pos, WHITE);
+  const b = pipCount(pos, BLACK);
+  let score = (forPlayer === BLACK) ? (w - b) : (b - w);
+  score += 5 * (madePoints(pos.board, forPlayer) - madePoints(pos.board, enemyOf(forPlayer)));
+  score += 2 * (blotCount(pos.board, enemyOf(forPlayer)) - blotCount(pos.board, forPlayer));
+  score += 3 * (pos.off[forPlayer] - pos.off[enemyOf(forPlayer)]);
+  return score;
+}
+
+function bestSequence(pos, player, dice, beam) {
+  // Exhaustive search over all dice-usage possibilities (deduplicated).
+  // Guarantees the rules requirement that a player uses as many dice as
+  // legally possible; among maximal-length sequences picks the best-scoring.
+  function keyOf(p, rem) {
+    return p.board.join(",") + "|" + p.bar.join(",") + "|" + rem.slice().sort((a, b) => a - b).join(",");
+  }
+  let frontier = [{ pos: pos, dice: dice.slice(), seq: [] }];
+  const seen = new Set();
+  seen.add(keyOf(pos, dice));
+  let best = null; // {len, score, seq}
+  while (frontier.length) {
+    const next = [];
+    for (const st of frontier) {
+      const ms = legalMoves(st.pos, player, st.dice);
+      if (ms.length === 0) {
+        // terminal for this branch: dice cannot be used further
+        const sc = evaluate(st.pos, player) + Math.random() * 1.5;
+        if (best === null || st.seq.length > best.len || (st.seq.length === best.len && sc > best.score)) {
+          best = { len: st.seq.length, score: sc, seq: st.seq };
+        }
+        continue;
+      }
+      for (const m of ms) {
+        const src = m[0], dst = m[1], die = m[2];
+        const nxt = applyMove(st.pos, player, src, dst);
+        const rem = st.dice.slice();
+        rem.splice(rem.indexOf(die), 1);
+        const k = keyOf(nxt, rem);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        next.push({ pos: nxt, dice: rem, seq: st.seq.concat([[src, dst, die]]) });
+      }
+    }
+    if (next.length === 0) break;
+    frontier = next;
+  }
+  return best ? best.seq : [];
+}
+
+// High-quality uniform dice: cryptographic randomness with rejection sampling
+// (falls back to Math.random where crypto is unavailable). No modulo bias.
+let _dieBuf = null;
+function randDie() {
+  if (typeof crypto !== "undefined" && crypto.getRandomValues) {
+    if (!_dieBuf) _dieBuf = new Uint32Array(1);
+    const limit = Math.floor(4294967296 / 6) * 6;
+    let x;
+    do { crypto.getRandomValues(_dieBuf); x = _dieBuf[0]; } while (x >= limit);
+    return 1 + (x % 6);
+  }
+  return 1 + Math.floor(Math.random() * 6);
+}
+
+function computerCubeDecision(action, evalScore, cube) {
+  const p = 1 / (1 + Math.exp(-evalScore / 18));
+  if (action === "take") return p >= 0.25;
+  if (cube >= 64) return false;
+  return p >= 0.88 && cube <= 8;
+}
+/* ==== ENGINE-END ==== */
+
+/* ================= UI / controller ================= */
+const $ = (sel) => document.querySelector(sel);
+const DIE_FACES = ["", "\u2680", "\u2681", "\u2682", "\u2683", "\u2684", "\u2685"];
+
+/* ---------- sound (synthesized, no external files) ---------- */
+const sfx = (() => {
+  let ctx = null;
+  let on = true;
+  let unlocked = false;
+  try { on = localStorage.getItem("bg-sound") !== "off"; } catch (e) {}
+  function ensure() {
+    if (!on || !unlocked) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { on = false; return null; }
+      ctx = new AC();
+    }
+    if (ctx.state === "suspended") ctx.resume();
+    return ctx;
+  }
+  function noiseSource(dur) {
+    const c = ensure();
+    if (!c) return null;
+    const len = Math.max(1, Math.floor(c.sampleRate * dur));
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    return src;
+  }
+  function burst(dur, freq, q, vol, delay) {
+    const c = ensure();
+    if (!c) return;
+    const t = c.currentTime + (delay || 0);
+    const src = noiseSource(dur);
+    if (!src) return;
+    const filt = c.createBiquadFilter();
+    filt.type = "bandpass";
+    filt.frequency.value = freq;
+    filt.Q.value = q;
+    const g = c.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(c.destination);
+    src.start(t);
+    src.stop(t + dur + 0.02);
+  }
+  function tone(freq, dur, vol, delay, type) {
+    const c = ensure();
+    if (!c) return;
+    const t = c.currentTime + (delay || 0);
+    const o = c.createOscillator();
+    o.type = type || "sine";
+    o.frequency.value = freq;
+    const g = c.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(c.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+  return {
+    isOn: () => on,
+    setOn(v) { on = v; try { localStorage.setItem("bg-sound", v ? "on" : "off"); } catch (e) {} },
+    unlock() { unlocked = true; ensure(); },
+    dice() {
+      for (let i = 0; i < 9; i++) burst(0.05, 700 + Math.random() * 1800, 2, 0.22, i * 0.1 + Math.random() * 0.03);
+      burst(0.09, 500, 1.5, 0.32, 1.02);
+      burst(0.07, 950, 1.5, 0.28, 1.16);
+    },
+    click() { burst(0.045, 1500, 1.2, 0.28); tone(240, 0.05, 0.1); },
+    thud() { burst(0.08, 320, 1, 0.38); tone(95, 0.13, 0.28); },
+    bear() { tone(880, 0.12, 0.14); tone(1320, 0.15, 0.11, 0.09); },
+    win() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.18, 0.15, i * 0.12)); },
+    lose() { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.2, 0.15, i * 0.13, "triangle")); },
+  };
+})();
+
+/* ---------- move animations ---------- */
+function rectOf(el) { return el ? el.getBoundingClientRect() : null; }
+function sourceRectFor(player, src) {
+  if (src === BAR) return rectOf(player === WHITE ? $("#bar-white") : $("#bar-black"));
+  return rectOf(pointEls[src]);
+}
+function destRectFor(player, dst) {
+  if (dst === OFF) return rectOf(player === WHITE ? $("#tray-white") : $("#tray-black"));
+  return rectOf(pointEls[dst]);
+}
+function flightsForMove(player, src, dst, hit) {
+  const cls = player === WHITE ? "w" : "b";
+  const list = [{ from: sourceRectFor(player, src), to: destRectFor(player, dst), cls: cls }];
+  if (hit) {
+    const victim = enemyOf(player);
+    list.push({
+      from: rectOf(pointEls[dst]),
+      to: rectOf(victim === WHITE ? $("#bar-white") : $("#bar-black")),
+      cls: victim === WHITE ? "w" : "b",
+    });
+  }
+  return list;
+}
+function flyChecker(from, to, cls, cb) {
+  if (!from || !to) { cb(); return; }
+  const el = document.createElement("div");
+  el.className = "checker fly " + cls;
+  const size = Math.max(from.width, 12);
+  el.style.width = size + "px";
+  el.style.height = size + "px";
+  el.style.left = from.left + "px";
+  el.style.top = from.top + "px";
+  document.body.appendChild(el);
+  const dx = (to.left + to.width / 2) - (from.left + from.width / 2);
+  const dy = (to.top + to.height / 2) - (from.top + from.height / 2);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    el.style.transition = "transform 0.17s cubic-bezier(.45,.1,.55,1)";
+    el.style.transform = "translate(" + dx + "px," + dy + "px)";
+  }));
+  setTimeout(() => { el.remove(); cb(); }, 190);
+}
+function runFlights(list, cb) {
+  if (!list || !list.length) { cb(); return; }
+  let i = 0;
+  const next = () => {
+    if (i >= list.length) { cb(); return; }
+    const f = list[i++];
+    flyChecker(f.from, f.to, f.cls, next);
+  };
+  next();
+}
+function animateDiceRoll(faces, cb) {
+  const el = $("#dice");
+  sfx.dice();
+  let n = 0;
+  const tick = () => {
+    el.innerHTML = faces.map(() => "<span>" + DIE_FACES[rollDie()] + "</span>").join("");
+    n++;
+    if (n >= 12) {
+      el.innerHTML = faces.map((d) => '<span class="pop">' + DIE_FACES[d] + "</span>").join("");
+      cb();
+      return;
+    }
+    setTimeout(tick, 55 + n * 9);  // decelerating settle, like dice slowing down
+  };
+  tick();
+}
+
+const G = {
+  pos: initialPosition(),
+  cube: 1,
+  match: [0, 0],
+  turn: WHITE,
+  diceRem: [],
+  selected: null,
+  over: false,
+  busy: false,
+};
+
+let legalKey = null, legalCache = [];
+function currentLegal() {
+  const key = G.pos.board.join(",") + "|" + G.pos.bar.join(",") + "|" + G.diceRem.join(",");
+  if (key !== legalKey) {
+    legalKey = key;
+    legalCache = legalMoves(G.pos, WHITE, G.diceRem);
+  }
+  return legalCache;
+}
+
+function rollDie() { return randDie(); }
+
+/* ---------- board construction ---------- */
+const boardEl = $("#board");
+const pointEls = {};
+
+function pointGridPos(idx) {
+  // Standard board convention, one consistent circuit for white (24 -> 1):
+  // top row flows right-to-left (24,23,...,19 | bar | 18,...,13), bottom row
+  // flows left-to-right (12,11,...,7 | bar | 6,5,...,1). The two rows run in
+  // opposite horizontal directions, exactly like a real board, so every move
+  // follows the single circuit. Point 1 and 24 share the outer-right column,
+  // 12/13 the outer-left column, etc. — the opening position is mirror-symmetric.
+  const p = idx + 1;
+  if (p <= 6) return [14 - p, 3];          // points 1-6 bottom-right: 6 by the bar -> 1 at the corner
+  if (p <= 12) return [13 - p, 3];         // points 7-12 bottom-left: 12 at the corner -> 7 by the bar
+  if (p <= 18) return [p - 12, 1];        // points 13-18 top-left: 13 at the corner -> 18 by the bar
+  return [p - 11, 1];                      // points 19-24 top-right: 19 by the bar -> 24 at the corner
+}
+
+function buildBoard() {
+  boardEl.innerHTML = "";
+  for (let idx = 0; idx < 24; idx++) {
+    const el = document.createElement("div");
+    const p = idx + 1;
+    const isTop = p >= 13;
+    el.className = "point " + (isTop ? "top" : "bottom") +
+      ((p <= 6 || p >= 19) ? " home" : "");
+    const pos = pointGridPos(idx);
+    el.style.gridColumn = String(pos[0]);
+    el.style.gridRow = String(pos[1]);
+    const dark = (idx % 2 === 0);
+    el.innerHTML = '<div class="tri ' + (dark ? "dark" : "light") + '"></div>' +
+      '<div class="stack"></div><div class="plabel">' + p + "</div>";
+    el.addEventListener("click", () => onPointClick(idx));
+    boardEl.appendChild(el);
+    pointEls[idx] = el;
+  }
+  // rail
+  const rail = document.createElement("div");
+  rail.className = "rail";
+  boardEl.appendChild(rail);
+  // bar
+  const bar = document.createElement("div");
+  bar.id = "bar";
+  bar.className = "midcell";
+  bar.style.gridColumn = "7";
+  bar.style.gridRow = "1 / span 3";
+  bar.innerHTML =
+    '<div class="barstack" id="bar-black"></div><div class="barcount" id="bar-count"></div><div class="barstack" id="bar-white"></div>';
+  bar.addEventListener("click", onBarClick);
+  boardEl.appendChild(bar);
+  // tray
+  const tray = document.createElement("div");
+  tray.id = "tray";
+  tray.style.gridColumn = "14";
+  tray.style.gridRow = "1 / span 3";
+  tray.innerHTML =
+    '<div class="tray-half top" id="tray-black"><div class="tray-label">Black off</div><div class="tray-stack" id="tray-stack-black"></div></div>' +
+    '<div class="tray-half bot" id="tray-white"><div class="tray-stack" id="tray-stack-white"></div><div class="tray-label">You off</div></div>';
+  tray.querySelector("#tray-white").addEventListener("click", onTrayClick);
+  boardEl.appendChild(tray);
+}
+
+/* ---------- rendering ---------- */
+function renderStack(container, count, cls) {
+  container.innerHTML = "";
+  const show = Math.min(count, 5);
+  for (let i = 0; i < show; i++) {
+    const ch = document.createElement("div");
+    ch.className = "checker " + cls;
+    container.appendChild(ch);
+  }
+  if (count > 5) {
+    const badge = document.createElement("div");
+    badge.className = "count-badge";
+    badge.textContent = String(count);
+    container.appendChild(badge);
+  }
+}
+
+function render() {
+  // points
+  for (let idx = 0; idx < 24; idx++) {
+    const el = pointEls[idx];
+    renderStack(el.querySelector(".stack"), Math.abs(G.pos.board[idx]),
+      G.pos.board[idx] > 0 ? "w" : "b");
+    el.classList.remove("hl", "sel");
+    const myTurn = (G.turn === WHITE && !G.over);
+    el.classList.toggle("movable", false);
+    if (myTurn) {
+      const isSource = currentLegal().some((m) => m[0] === idx);
+      el.classList.toggle("movable", isSource);
+    }
+  }
+  // bar
+  renderStack($("#bar-black"), G.pos.bar[BLACK], "b");
+  renderStack($("#bar-white"), G.pos.bar[WHITE], "w");
+  $("#bar-count").textContent = (G.pos.bar[WHITE] + G.pos.bar[BLACK]) > 0
+    ? "BAR " + G.pos.bar[WHITE] + "/" + G.pos.bar[BLACK] : "";
+  $("#bar").classList.toggle("urgent", G.turn === WHITE && !G.over && G.pos.bar[WHITE] > 0);
+  // trays
+  renderTrayStack($("#tray-stack-black"), G.pos.off[BLACK], "b");
+  renderTrayStack($("#tray-stack-white"), G.pos.off[WHITE], "w");
+  // bear-off availability: glow the white tray whenever a bear-off is legal
+  const canBear = G.turn === WHITE && !G.over && currentLegal().some((m) => m[1] === OFF);
+  $("#tray-white").classList.toggle("hl", canBear && G.selected !== null);
+  $("#tray-white").classList.toggle("bearable", canBear);
+  if (G.selected !== null && G.turn === WHITE && !G.over) {
+    for (const m of currentLegal()) {
+      if (m[0] !== G.selected) continue;
+      if (m[1] === OFF) $("#tray-white").classList.add("hl");
+      else pointEls[m[1]].classList.add("hl");
+    }
+    if (G.selected === BAR) $("#bar").classList.add("urgent");
+    else if (pointEls[G.selected]) pointEls[G.selected].classList.add("sel");
+  } else {
+    $("#tray-white").classList.remove("hl");
+  }
+  // HUD
+  $("#hud-cube").textContent = String(G.cube);
+  $("#hud-you").textContent = String(G.match[WHITE]);
+  $("#hud-comp").textContent = String(G.match[BLACK]);
+  $("#btn-double").disabled = (G.turn !== WHITE || G.over || G.cube >= 64);
+  $("#btn-hint").disabled = (G.turn !== WHITE || G.over);
+}
+
+function renderTrayStack(container, count, cls) {
+  container.innerHTML = "";
+  const show = Math.min(count, 10);
+  for (let i = 0; i < show; i++) {
+    const ch = document.createElement("div");
+    ch.className = "checker " + cls;
+    container.appendChild(ch);
+  }
+  if (count > 0) {
+    const badge = document.createElement("div");
+    badge.className = "count-badge";
+    badge.textContent = count + "/15";
+    container.appendChild(badge);
+  }
+}
+
+function renderDice() {
+  const el = $("#dice");
+  el.innerHTML = "";
+  const shown = G.diceRem.slice();
+  for (const d of shown) {
+    const s = document.createElement("span");
+    s.textContent = DIE_FACES[d];
+    el.appendChild(s);
+  }
+}
+
+function setStatus(text, cls) {
+  const el = $("#status");
+  el.textContent = text;
+  el.className = cls || "";
+}
+
+let msgTimer = null;
+function setMessage(text) {
+  const el = $("#message");
+  el.textContent = text || "";
+  if (msgTimer) clearTimeout(msgTimer);
+  if (text) msgTimer = setTimeout(() => { el.textContent = ""; }, 4000);
+}
+
+function flashPoint(dst) {
+  let el = null;
+  if (dst === OFF) el = $("#tray-white");
+  else if (pointEls[dst]) el = pointEls[dst];
+  if (!el) return;
+  el.classList.remove("flash");
+  void el.offsetWidth;
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 500);
+}
+
+/* ---------- overlay ---------- */
+function showOverlay(text, buttons) {
+  $("#overlay-text").innerHTML = text;
+  const bx = $("#overlay-buttons");
+  bx.innerHTML = "";
+  for (const b of buttons) {
+    const btn = document.createElement("button");
+    btn.textContent = b.label;
+    if (b.primary) btn.className = "primary";
+    btn.addEventListener("click", () => {
+      $("#overlay").classList.add("hidden");
+      b.cb();
+    });
+    bx.appendChild(btn);
+  }
+  $("#overlay").classList.remove("hidden");
+}
+
+/* ---------- human interaction ---------- */
+function onPointClick(idx) {
+  if (G.turn !== WHITE || G.over) return;
+  const moves = currentLegal();
+  if (G.selected !== null) {
+    const mv = moves.find((m) => m[0] === G.selected && m[1] === idx);
+    if (mv) { playHumanMove(mv); return; }
+  }
+  const canSource = moves.some((m) => m[0] === idx);
+  if (canSource) {
+    G.selected = (G.selected === idx) ? null : idx;
+    render();
+  } else if (G.selected !== null) {
+    G.selected = null;
+    render();
+  }
+}
+
+function onBarClick() {
+  if (G.turn !== WHITE || G.over) return;
+  const moves = currentLegal();
+  if (moves.some((m) => m[0] === BAR)) {
+    G.selected = (G.selected === BAR) ? null : BAR;
+    render();
+  } else {
+    setMessage("You cannot enter from the bar with these dice.");
+  }
+}
+
+function onTrayClick() {
+  if (G.turn !== WHITE || G.over || G.busy) return;
+  const offs = currentLegal().filter((m) => m[1] === OFF);
+  if (!offs.length) return;
+  if (G.selected === null) {
+    // convenience: click the glowing tray to bear off from the highest point
+    let best = offs[0];
+    for (const m of offs) if (m[0] > best[0]) best = m;
+    playHumanMove(best);
+    return;
+  }
+  const mv = offs.find((m) => m[0] === G.selected);
+  if (mv) playHumanMove(mv);
+}
+
+function playHumanMove(mv) {
+  if (G.busy || G.turn !== WHITE || G.over) return;
+  const src = mv[0], dst = mv[1], die = mv[2];
+  const hit = dst !== OFF && G.pos.board[dst] === -1;
+  G.busy = true;
+  runFlights(flightsForMove(WHITE, src, dst, hit), () => {
+    G.busy = false;
+    commitMove(WHITE, src, dst, die, hit);
+  });
+}
+
+function commitMove(player, src, dst, die, hit) {
+  const i = G.diceRem.indexOf(die);
+  if (i >= 0) G.diceRem.splice(i, 1);
+  G.pos = applyMove(G.pos, player, src, dst);
+  G.selected = null;
+  hideHints();
+  flashPoint(dst);
+  if (hit) sfx.thud();
+  else if (dst === OFF) sfx.bear();
+  else sfx.click();
+  if (G.pos.off[player] >= 15) { endGame(player, false); return; }
+  render();
+  renderDice();
+  if (player === WHITE && (G.diceRem.length === 0 || currentLegal().length === 0)) {
+    setStatus("Computer is thinking…", "comp");
+    setTimeout(computerTurn, 600);
+  }
+}
+
+/* ---------- hints ---------- */
+function hideHints() { $("#hint-chips").style.display = "none"; $("#hint-chips").innerHTML = ""; }
+
+function toggleHints() {
+  const el = $("#hint-chips");
+  if (el.style.display === "flex") { hideHints(); return; }
+  const seen = {};
+  el.innerHTML = "";
+  for (const m of currentLegal()) {
+    const s = m[0], d = m[1];
+    const key = s + "/" + d;
+    if (seen[key]) continue;
+    seen[key] = 1;
+    const label = (s === BAR ? "bar" : String(s + 1)) + "/" + (d === OFF ? "off" : String(d + 1));
+    const chip = document.createElement("button");
+    chip.className = "chip";
+    chip.textContent = label;
+    chip.addEventListener("click", () => playMoveByLabel(label));
+    el.appendChild(chip);
+  }
+  el.style.display = "flex";
+}
+
+function playMoveByLabel(label) {
+  const parts = label.split("/");
+  const src = parts[0] === "bar" ? BAR : parseInt(parts[0], 10) - 1;
+  const dst = parts[1] === "off" ? OFF : parseInt(parts[1], 10) - 1;
+  const mv = currentLegal().find((m) => m[0] === src && m[1] === dst);
+  if (mv) playHumanMove(mv);
+}
+
+/* ---------- cube ---------- */
+function offerDouble() {
+  if (G.turn !== WHITE || G.over || G.cube >= 64) return;
+  const ev = evaluate(G.pos, BLACK);
+  if (computerCubeDecision("take", ev, G.cube)) {
+    G.cube *= 2;
+    setMessage("You doubled — the computer accepts. Cube is now " + G.cube + ".");
+    render();
+  } else {
+    endGame(WHITE, true);
+  }
+}
+
+/* ---------- turns ---------- */
+function startHumanTurn() {
+  G.turn = WHITE;
+  G.selected = null;
+  const d1 = rollDie(), d2 = rollDie();
+  G.diceRem = (d1 === d2) ? [d1, d1, d1, d1] : [d1, d2];
+  animateDiceRoll(G.diceRem, () => {
+    if (G.over) return;
+    setStatus("Your turn — you rolled " + d1 + " and " + d2 + (d1 === d2 ? " (doubles! 4 moves)" : ""), "you");
+    const mv = currentLegal();
+    if (mv.length === 0) {
+      setMessage("No legal moves for you — your turn passes.");
+      setTimeout(computerTurn, 900);
+      return;
+    }
+    render();
+  });
+}
+
+function computerTurn() {
+  if (G.over) return;
+  G.turn = BLACK;
+  G.selected = null;
+  hideHints();
+  setStatus("Computer is thinking…", "comp");
+  render();
+  setTimeout(() => {
+    if (G.over) return;
+    const ev = evaluate(G.pos, BLACK);
+    if (G.cube < 64 && computerCubeDecision("double", ev, G.cube)) {
+      showOverlay(
+        "The computer offers to <b>double</b> the cube (to " + (G.cube * 2) + ").<br>Accept?",
+        [
+          { label: "Accept double", primary: true, cb: () => {
+              G.cube *= 2;
+              setMessage("You accepted — cube is now " + G.cube + ".");
+              runComputerTurn();
+            } },
+          { label: "Decline (lose game)", cb: () => endGame(BLACK, true) },
+        ]);
+      return;
+    }
+    runComputerTurn();
+  }, 450);
+}
+
+function runComputerTurn() {
+  if (G.over) return;
+  const d1 = rollDie(), d2 = rollDie();
+  G.diceRem = (d1 === d2) ? [d1, d1, d1, d1] : [d1, d2];
+  animateDiceRoll(G.diceRem, () => {
+    if (G.over) return;
+    setStatus("Computer rolled " + d1 + " and " + d2, "comp");
+    const seq = bestSequence(G.pos, BLACK, G.diceRem);
+    let i = 0;
+    const step = () => {
+      if (G.over) return;
+      if (i >= seq.length) { finishComputerTurn(); return; }
+      const mv = seq[i++];
+      const src = mv[0], dst = mv[1], die = mv[2];
+      const hit = dst !== OFF && G.pos.board[dst] === 1;
+      G.busy = true;
+      runFlights(flightsForMove(BLACK, src, dst, hit), () => {
+        G.busy = false;
+        commitMove(BLACK, src, dst, die, hit);
+        if (!G.over) setTimeout(step, 260);
+      });
+    };
+    setTimeout(step, 250);
+  });
+}
+
+function finishComputerTurn() {
+  if (G.over) return;
+  if (G.pos.off[BLACK] >= 15) { endGame(BLACK, false); return; }
+  startHumanTurn();
+}
+
+function endGame(winner, declined) {
+  G.over = true;
+  if (winner === WHITE) sfx.win(); else sfx.lose();
+  let pts, kind;
+  if (declined) {
+    pts = G.cube;
+    kind = "declined double";
+  } else {
+    const loser = enemyOf(winner);
+    let mult = 1;
+    kind = "single game";
+    if (G.pos.off[loser] === 0) {
+      mult = 2; kind = "GAMMO";
+      let onWinnerHome = false;
+      const start = winner === WHITE ? 0 : 18;
+      const end = winner === WHITE ? 6 : 24;
+      for (let i = start; i < end; i++) {
+        const cell = G.pos.board[i];
+        if ((winner === WHITE && cell < 0) || (winner === BLACK && cell > 0)) onWinnerHome = true;
+      }
+      if (G.pos.bar[loser] > 0 || onWinnerHome) { mult = 3; kind = "BACKGAMMO"; }
+    }
+    pts = G.cube * mult;
+  }
+  G.match[winner] += pts;
+  const youWin = winner === WHITE;
+  setStatus(youWin ? "You win!" : "Computer wins.", youWin ? "you" : "comp");
+  render();
+  showOverlay(
+    "<b>" + (youWin ? "🎉 You win" : "Computer wins") + "!</b><br>" +
+    kind + " — " + pts + " point" + (pts > 1 ? "s" : "") + ".<br><br>" +
+    "Match — You: <b>" + G.match[WHITE] + "</b> · Computer: <b>" + G.match[BLACK] + "</b>",
+    [
+      { label: "New game", primary: true, cb: newGame },
+      { label: "Reset match", cb: resetMatch },
+    ]);
+}
+
+function newGame() {
+  G.pos = initialPosition();
+  G.cube = 1;
+  G.over = false;
+  G.selected = null;
+  G.diceRem = [];
+  legalKey = null;
+  hideHints();
+  setMessage("");
+  startHumanTurn();
+}
+
+function resetMatch() {
+  G.match = [0, 0];
+  newGame();
+}
+
+/* ---------- boot ---------- */
+window.addEventListener("error", (e) => {
+  setStatus("Script error: " + e.message, "comp");
+  setMessage(String(e.filename || "") + ":" + e.lineno);
+});
+$("#btn-double").addEventListener("click", offerDouble);
+$("#btn-hint").addEventListener("click", toggleHints);
+$("#btn-new").addEventListener("click", () => {
+  if (confirm("Start a new game? (Match score is kept.)")) newGame();
+});
+function syncSoundBtn() { $("#btn-sound").textContent = sfx.isOn() ? "🔊" : "🔇"; }
+$("#btn-sound").addEventListener("click", () => { sfx.setOn(!sfx.isOn()); syncSoundBtn(); });
+document.addEventListener("pointerdown", () => sfx.unlock(), { once: true });
+document.addEventListener("keydown", () => sfx.unlock(), { once: true });
+if ("serviceWorker" in navigator && (location.protocol === "http:" || location.protocol === "https:")) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}
+syncSoundBtn();
+buildBoard();
+startHumanTurn();
+</script>
+</body>
+</html>
