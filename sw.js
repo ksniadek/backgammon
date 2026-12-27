@@ -1,6 +1,6 @@
 /* Backgammon PWA service worker: caches the app shell so the home-screen
    app keeps working even when the Mac server is offline. */
-const CACHE = "backgammon-v6";  // bump on every published release so clients refresh
+const CACHE = "backgammon-v7";  // bump on every published release so clients refresh
 const ASSETS = [
   "./backgammon_gui.html",
   "./manifest.webmanifest",

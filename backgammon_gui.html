@@ -148,6 +148,13 @@
     border-radius: 999px; font-size: clamp(9px, 1.6vw, 13px);
     padding: 1px 7px; z-index: 3;
   }
+  /* small gold chip on a highlighted destination: which die gets you there */
+  .diebadge {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    background: var(--gold); color: #241a08; font-weight: 700;
+    border-radius: 999px; padding: 0 7px; font-size: clamp(9px, 1.6vw, 13px);
+    z-index: 5; pointer-events: none; box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  }
   .point.bottom .count-badge { margin-top: 0; margin-bottom: 4px; }
   .point.hl .tri { filter: brightness(1.35) saturate(1.3); }
   .point.hl::after {
@@ -220,6 +227,7 @@
     <div id="status">Starting…</div>
     <div id="controls">
       <button id="btn-roll" class="primary">Roll</button>
+      <button id="btn-mode" title="Switch between vs Computer and human vs human">Mode: vs Computer</button>
       <button id="btn-double">Double</button>
       <button id="btn-hint">Hint</button>
       <button id="btn-undo" title="Take back your last move">Undo</button>
@@ -231,7 +239,7 @@
   <div id="hint-chips"></div>
   <div id="board"></div>
   <div id="message"></div>
-  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); the computer travels the reverse circuit. Tap Roll at the start of your turn. Undo takes back your last move (after the computer replies, it takes back the whole exchange). <span style="opacity:.6">build 2026-12-27c</span></footer>
+  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); the computer travels the reverse circuit. Tap Roll at the start of each turn. Mode button switches between vs Computer and human vs human (pass & play). Undo takes back your last move (after the computer replies, it takes back the whole exchange). <span style="opacity:.6">build 2026-12-27c</span></footer>
 </div>
 <div id="overlay" class="hidden">
   <div id="overlay-box">
@@ -642,11 +650,17 @@ const G = {
   cube: 1,
   match: [0, 0],
   turn: WHITE,
+  mode: "cpu",          // "cpu" = human vs computer, "hvh" = pass & play
   diceRem: [],
   selected: null,
   over: false,
   busy: false,
 };
+function isHumanTurn() { return !G.over && (G.mode === "hvh" || G.turn === WHITE); }
+function nameOf(player) {
+  if (G.mode === "hvh") return player === WHITE ? "White" : "Black";
+  return player === WHITE ? "You" : "Computer";
+}
 
 // ---- undo history ----
 // undoStack: snapshots taken before each of the human's moves this turn.
@@ -654,14 +668,14 @@ const G = {
 let undoStack = [];
 let turnStarts = [];
 function clonePos(p) { return { board: p.board.slice(), bar: p.bar.slice(), off: p.off.slice() }; }
-function snap() { return { pos: clonePos(G.pos), diceRem: G.diceRem.slice(), cube: G.cube }; }
+function snap() { return { pos: clonePos(G.pos), diceRem: G.diceRem.slice(), cube: G.cube, turn: G.turn }; }
 
 function undo() {
   if (G.over) return;
-  if (G.turn === WHITE && undoStack.length) {
+  if (isHumanTurn() && undoStack.length) {
     // take back the human's last move within this turn
     const s = undoStack.pop();
-    G.pos = s.pos; G.diceRem = s.diceRem; G.cube = s.cube;
+    G.pos = s.pos; G.diceRem = s.diceRem; G.cube = s.cube; G.turn = s.turn;
     G.selected = null; legalKey = null;
     hideHints();
     render(); renderDice();
@@ -673,7 +687,7 @@ function undo() {
     turnStarts.pop();
     const s = turnStarts[turnStarts.length - 1];
     G.pos = clonePos(s.pos); G.diceRem = s.diceRem.slice(); G.cube = s.cube;
-    G.turn = WHITE; G.selected = null; G.over = false;
+    G.turn = s.turn; G.selected = null; G.over = false;
     legalKey = null; undoStack.length = 0;
     hideHints();
     render(); renderDice();
@@ -683,10 +697,10 @@ function undo() {
 
 let legalKey = null, legalCache = [];
 function currentLegal() {
-  const key = G.pos.board.join(",") + "|" + G.pos.bar.join(",") + "|" + G.diceRem.join(",");
+  const key = G.pos.board.join(",") + "|" + G.pos.bar.join(",") + "|" + G.diceRem.join(",") + "|" + G.turn;
   if (key !== legalKey) {
     legalKey = key;
-    legalCache = legalMoves(G.pos, WHITE, G.diceRem);
+    legalCache = legalMoves(G.pos, G.turn, G.diceRem);
   }
   return legalCache;
 }
@@ -752,6 +766,7 @@ function buildBoard() {
     '<div class="tray-half top" id="tray-black"><div class="tray-label">Black off</div><div class="tray-stack" id="tray-stack-black"></div></div>' +
     '<div class="tray-half bot" id="tray-white"><div class="tray-stack" id="tray-stack-white"></div><div class="tray-label">You off</div></div>';
   tray.querySelector("#tray-white").addEventListener("click", onTrayClick);
+  tray.querySelector("#tray-black").addEventListener("click", onTrayClick);
   boardEl.appendChild(tray);
   // dice display lives on the board (middle-right)
   const diceEl = document.createElement("div");
@@ -783,7 +798,9 @@ function render() {
     renderStack(el.querySelector(".stack"), Math.abs(G.pos.board[idx]),
       G.pos.board[idx] > 0 ? "w" : "b");
     el.classList.remove("hl", "sel");
-    const myTurn = (G.turn === WHITE && !G.over);
+    const oldBadge = el.querySelector(".diebadge");
+    if (oldBadge) oldBadge.remove();
+    const myTurn = isHumanTurn();
     el.classList.toggle("movable", false);
     if (myTurn) {
       const isSource = currentLegal().some((m) => m[0] === idx);
@@ -795,34 +812,48 @@ function render() {
   renderStack($("#bar-white"), G.pos.bar[WHITE], "w");
   $("#bar-count").textContent = (G.pos.bar[WHITE] + G.pos.bar[BLACK]) > 0
     ? "BAR " + G.pos.bar[WHITE] + "/" + G.pos.bar[BLACK] : "";
-  $("#bar").classList.toggle("urgent", G.turn === WHITE && !G.over && G.pos.bar[WHITE] > 0);
+  $("#bar").classList.toggle("urgent", isHumanTurn() && G.pos.bar[G.turn] > 0);
   // trays
   renderTrayStack($("#tray-stack-black"), G.pos.off[BLACK], "b");
   renderTrayStack($("#tray-stack-white"), G.pos.off[WHITE], "w");
+  document.querySelector("#tray-white .tray-label").textContent = G.mode === "hvh" ? "White off" : "You off";
+  document.querySelector("#tray-black .tray-label").textContent = G.mode === "hvh" ? "Black off" : "Computer off";
   // bear-off availability: glow the white tray whenever a bear-off is legal
-  const canBear = G.turn === WHITE && !G.over && currentLegal().some((m) => m[1] === OFF);
-  $("#tray-white").classList.toggle("hl", canBear && G.selected !== null);
-  $("#tray-white").classList.toggle("bearable", canBear);
-  if (G.selected !== null && G.turn === WHITE && !G.over) {
+  const canBear = isHumanTurn() && currentLegal().some((m) => m[1] === OFF);
+  $("#tray-white").classList.toggle("bearable", canBear && G.turn === WHITE);
+  $("#tray-black").classList.toggle("bearable", canBear && G.turn === BLACK);
+  if (G.selected !== null && isHumanTurn()) {
+    const myTray = G.turn === WHITE ? $("#tray-white") : $("#tray-black");
+    const seenDst = {};
     for (const m of currentLegal()) {
       if (m[0] !== G.selected) continue;
-      if (m[1] === OFF) $("#tray-white").classList.add("hl");
-      else pointEls[m[1]].classList.add("hl");
+      if (m[1] === OFF) myTray.classList.add("hl");
+      else {
+        pointEls[m[1]].classList.add("hl");
+        if (!seenDst[m[1]]) {
+          seenDst[m[1]] = 1;
+          const bd = document.createElement("span");
+          bd.className = "diebadge";
+          bd.textContent = String(m[2]);   // which die produces this destination
+          pointEls[m[1]].appendChild(bd);
+        }
+      }
     }
     if (G.selected === BAR) $("#bar").classList.add("urgent");
     else if (pointEls[G.selected]) pointEls[G.selected].classList.add("sel");
   } else {
     $("#tray-white").classList.remove("hl");
+    $("#tray-black").classList.remove("hl");
   }
   // HUD
   $("#hud-cube").textContent = String(G.cube);
   $("#hud-you").textContent = String(G.match[WHITE]);
   $("#hud-comp").textContent = String(G.match[BLACK]);
-  $("#btn-double").disabled = (G.turn !== WHITE || G.over || G.cube >= 64);
-  $("#btn-hint").disabled = (G.turn !== WHITE || G.over);
-  $("#btn-undo").disabled = (G.over || G.busy || G.turn !== WHITE ||
+  $("#btn-double").disabled = (!isHumanTurn() || G.over || G.cube >= 64);
+  $("#btn-hint").disabled = (!isHumanTurn() || G.over);
+  $("#btn-undo").disabled = (G.over || G.busy || !isHumanTurn() ||
     (undoStack.length === 0 && turnStarts.length <= 1));
-  $("#btn-roll").disabled = (G.over || G.turn !== WHITE || G.diceRem.length > 0 || G.busy);
+  $("#btn-roll").disabled = (G.over || !isHumanTurn() || G.diceRem.length > 0 || G.busy);
 }
 
 function renderTrayStack(container, count, cls) {
@@ -898,7 +929,7 @@ function showOverlay(text, buttons) {
 
 /* ---------- human interaction ---------- */
 function onPointClick(idx) {
-  if (G.turn !== WHITE || G.over) return;
+  if (!isHumanTurn()) return;
   const moves = currentLegal();
   if (G.selected !== null) {
     const mv = moves.find((m) => m[0] === G.selected && m[1] === idx);
@@ -915,7 +946,7 @@ function onPointClick(idx) {
 }
 
 function onBarClick() {
-  if (G.turn !== WHITE || G.over) return;
+  if (!isHumanTurn()) return;
   const moves = currentLegal();
   if (moves.some((m) => m[0] === BAR)) {
     G.selected = (G.selected === BAR) ? null : BAR;
@@ -926,7 +957,7 @@ function onBarClick() {
 }
 
 function onTrayClick() {
-  if (G.turn !== WHITE || G.over || G.busy) return;
+  if (!isHumanTurn() || G.busy) return;
   const offs = currentLegal().filter((m) => m[1] === OFF);
   if (!offs.length) return;
   if (G.selected === null) {
@@ -952,7 +983,7 @@ function playHumanMove(mv) {
 }
 
 function commitMove(player, src, dst, die, hit) {
-  if (player === WHITE) undoStack.push(snap());
+  if (player === WHITE || G.mode === "hvh") undoStack.push(snap());
   const i = G.diceRem.indexOf(die);
   if (i >= 0) G.diceRem.splice(i, 1);
   G.pos = applyMove(G.pos, player, src, dst);
@@ -965,9 +996,14 @@ function commitMove(player, src, dst, die, hit) {
   if (G.pos.off[player] >= 15) { endGame(player, false); return; }
   render();
   renderDice();
-  if (player === WHITE && (G.diceRem.length === 0 || currentLegal().length === 0)) {
-    setStatus("Computer is thinking…", "comp");
-    setTimeout(computerTurn, 600);
+  if ((G.mode === "hvh" || player === WHITE) &&
+      (G.diceRem.length === 0 || currentLegal().length === 0)) {
+    if (G.mode === "hvh") {
+      setTimeout(() => { if (!G.over) beginTurn(enemyOf(player)); }, 500);
+    } else {
+      setStatus("Computer is thinking…", "comp");
+      setTimeout(computerTurn, 600);
+    }
   }
 }
 
@@ -1004,7 +1040,23 @@ function playMoveByLabel(label) {
 
 /* ---------- cube ---------- */
 function offerDouble() {
-  if (G.turn !== WHITE || G.over || G.cube >= 64) return;
+  if (!isHumanTurn() || G.over || G.cube >= 64) return;
+  const offerer = G.turn;
+  if (G.mode === "hvh") {
+    // the other human decides
+    showOverlay(
+      "<b>" + nameOf(offerer) + "</b> offers a double (to " + (G.cube * 2) + ").<br>" +
+      "<b>" + nameOf(enemyOf(offerer)) + "</b>: accept?",
+      [
+        { label: "Accept", primary: true, cb: () => {
+            G.cube *= 2;
+            setMessage("Double accepted — cube is now " + G.cube + ".");
+            render();
+          } },
+        { label: "Decline (lose game)", cb: () => endGame(offerer, true) },
+      ]);
+    return;
+  }
   const ev = evaluate(G.pos, BLACK);
   if (computerCubeDecision("take", ev, G.cube)) {
     G.cube *= 2;
@@ -1016,14 +1068,14 @@ function offerDouble() {
 }
 
 /* ---------- turns ---------- */
-function startHumanTurn() {
-  G.turn = WHITE;
+function beginTurn(player) {
+  G.turn = player;
   G.selected = null;
   G.diceRem = [];
   legalKey = null;
   hideHints();
   $("#btn-roll").disabled = false;
-  setStatus("Your turn — tap Roll to throw the dice.", "you");
+  setStatus(nameOf(player) + " — tap Roll to throw the dice.", "you");
   render();
   renderDice();
 }
@@ -1038,11 +1090,12 @@ function doHumanRoll() {
   undoStack.length = 0;
   animateDiceRoll(G.diceRem, () => {
     if (G.over) return;
-    setStatus("Your turn — you rolled " + d1 + " and " + d2 + (d1 === d2 ? " (doubles! 4 moves)" : ""), "you");
+    setStatus((G.mode === "hvh" ? nameOf(G.turn) + " rolled " : "Your turn — you rolled ") +
+      d1 + " and " + d2 + (d1 === d2 ? " (doubles! 4 moves)" : ""), "you");
     const mv = currentLegal();
     if (mv.length === 0) {
-      setMessage("No legal moves for you — your turn passes.");
-      setTimeout(computerTurn, 900);
+      setMessage("No legal moves — the turn passes.");
+      setTimeout(G.mode === "hvh" ? () => beginTurn(enemyOf(G.turn)) : computerTurn, 900);
       return;
     }
     render();
@@ -1105,7 +1158,7 @@ function runComputerTurn() {
 function finishComputerTurn() {
   if (G.over) return;
   if (G.pos.off[BLACK] >= 15) { endGame(BLACK, false); return; }
-  startHumanTurn();
+  beginTurn(WHITE);
 }
 
 function endGame(winner, declined) {
@@ -1157,7 +1210,7 @@ function newGame() {
   legalKey = null;
   hideHints();
   setMessage("");
-  startHumanTurn();
+  beginTurn(WHITE);
 }
 
 function resetMatch() {
@@ -1209,7 +1262,18 @@ document.addEventListener("focusin", (e) => {
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.maxTouchPoints > 1 && /MacIntel/.test(navigator.platform));
 if (isIOS) $("#btn-fs").style.display = "none";
-startHumanTurn();
+function syncModeBtn() {
+  $("#btn-mode").textContent = G.mode === "cpu" ? "Mode: vs Computer" : "Mode: vs Human";
+}
+$("#btn-mode").addEventListener("click", () => {
+  const target = G.mode === "cpu" ? "hvh" : "cpu";
+  showOverlay(
+    "Start a new game in <b>" + (target === "hvh" ? "human vs human (pass & play)" : "human vs computer") + "</b> mode?<br>Match score is kept.",
+    [{ label: "New game", primary: true, cb: () => { G.mode = target; syncModeBtn(); newGame(); } },
+     { label: "Cancel", cb: () => {} }]);
+});
+syncModeBtn();
+beginTurn(WHITE);
 </script>
 </body>
 </html>
