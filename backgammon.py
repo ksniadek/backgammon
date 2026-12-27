@@ -92,19 +92,23 @@ def can_bear_off(board, player, src_idx, die):
     of the home board (higher = closer to bear-off for that player).
     """
     p = src_idx + 1  # point number
+    # Official rule: a die may bear off from point p only if p == die (exact),
+    # or p < die AND no own checker sits on a point above p — an overshoot die
+    # must be used on the highest occupied point (farthest from being borne off).
+    # Black is the mirror image.
     if player == WHITE:
         if p == die:
             return True                      # exact
         if p < die:
-            # overshoot: allowed only if no white checkers on points 1..p-1
-            return all(board[i] <= 0 for i in range(0, src_idx))
+            # overshoot: allowed only if no white checkers on points p+1..6
+            return all(board[i] <= 0 for i in range(src_idx + 1, 6))
         return False                          # die too small, must move on board
     else:
         if p + die == 25:
             return True                      # exact
         if p + die > 25:
-            # overshoot: allowed only if no black checkers on points p+1..24
-            return all(board[i] >= 0 for i in range(src_idx + 1, 24))
+            # overshoot: allowed only if no black checkers on points 19..p-1
+            return all(board[i] >= 0 for i in range(0, src_idx))
         return False
 
 def all_home(board, player):

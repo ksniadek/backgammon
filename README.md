@@ -83,11 +83,13 @@ Implemented per the official rules:
 - Standard setup, movement directions, blocked points (2+ enemies)
 - Hitting blots; forced bar re-entry before any other move
 - Bear-off only once all 15 checkers are in the home board; exact and
-  overshoot rules (overshoot only allowed when no checker sits on a
-  point beyond the source, toward bearing off)
+  overshoot rules per the official law (an overshoot die must be used on
+  the highest occupied point — the checker farthest from being borne off)
 - Doubles = 4 moves; a turn ends only when no legal move remains
 - Doubling cube; declining a double loses the game at the current value
 - Gammo (2x) / backgammo (3x) scoring; match play
+- Undo button: takes back your last move (after the computer replies it
+  takes back the whole exchange)
 
 Known casual concessions (deliberate, for playability):
 - You may offer the cube double during your turn after seeing your roll

@@ -17,8 +17,8 @@
     --frame: #5d3a1e;
     --frame-dark: #4a2d15;
     --felt: #202634;
-    --tri-light: #e9d7b4;
-    --tri-dark: #8a4b2a;
+    --tri-light: #f2e3c2;
+    --tri-dark: #a9713f;
     --gold: #f0c05a;
     --text: #e8e6e0;
     --dim: #9aa3b2;
@@ -32,7 +32,7 @@
     touch-action: manipulation;
   }
   #app {
-    max-width: 980px; margin: 0 auto;
+    max-width: 1200px; margin: 0 auto;
     padding: 10px 10px calc(16px + env(safe-area-inset-bottom));
     display: flex; flex-direction: column; align-items: center; gap: 10px;
     min-height: 100vh;
@@ -47,8 +47,16 @@
   #status.comp { color: #e2b49b; }
   .hud { display: flex; gap: 14px; align-items: center; font-size: 0.9rem; color: var(--dim); flex-wrap: wrap; justify-content: center; }
   .hud b { color: var(--text); }
-  #dice { display: flex; gap: 6px; min-height: 2.4rem; align-items: center; justify-content: center; font-size: 2.2rem; line-height: 1; }
+  #dice { display: flex; gap: 10px; min-height: 3.6rem; align-items: center; justify-content: center; font-size: clamp(2.6rem, 7vw, 3.8rem); line-height: 1; }
   #dice .used { opacity: 0.22; }
+  #dice.tumbling span { display: inline-block; animation: tumble 0.28s ease-in-out infinite alternate; }
+  #dice.tumbling span:nth-child(2) { animation-delay: 0.13s; }
+  #dice.tumbling span:nth-child(3) { animation-delay: 0.07s; }
+  #dice.tumbling span:nth-child(4) { animation-delay: 0.2s; }
+  @keyframes tumble {
+    from { transform: rotate(-26deg) scale(1.14); }
+    to   { transform: rotate(26deg) scale(0.88); }
+  }
   #controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   button {
     background: #2a3140; color: var(--text); border: 1px solid #3d4658;
@@ -67,18 +75,18 @@
 
   /* ---------- board ---------- */
   #board {
-    width: min(96vw, 880px);
+    width: min(97vw, 1100px);
     aspect-ratio: 3 / 2;
     display: grid;
     grid-template-columns: repeat(6, 1fr) 0.8fr repeat(6, 1fr) 1.15fr;
     grid-template-rows: 1fr 10px 1fr;
-    background: linear-gradient(160deg, #7a4e28, #5d3a1e 60%, #52331a);
+    background: linear-gradient(160deg, #9a6a3c, #7d5028 60%, #6d4522);
     border-radius: 14px;
     padding: 0;
     box-shadow: 0 10px 40px rgba(0,0,0,0.55), inset 0 0 0 3px #3a2410, inset 0 0 60px rgba(0,0,0,0.35);
     position: relative;
   }
-  .rail { grid-column: 1 / -1; grid-row: 2; background: linear-gradient(#3a2410, #2c1b0c); }
+  .rail { grid-column: 1 / -1; grid-row: 2; background: linear-gradient(#63401f, #4a2d12); }
   .point { position: relative; cursor: pointer; overflow: visible; }
   .point .tri {
     position: absolute; inset: 0; pointer-events: none;
@@ -109,14 +117,14 @@
   .stack .checker + .checker { margin-top: -58%; }
   .point.bottom .stack .checker + .checker { margin-top: 0; margin-bottom: -58%; }
   .checker.w {
-    background: radial-gradient(circle at 35% 30%, #ffffff, #e8e2d2 55%, #c9c2ae);
-    box-shadow: inset 0 -2px 4px rgba(0,0,0,0.25), 0 2px 4px rgba(0,0,0,0.45);
-    border: 1px solid #b9b2a0;
+    background: radial-gradient(circle at 35% 30%, #ffffff, #f6f0e0 45%, #ddd5be 78%, #c6bda3 100%);
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.55), inset 0 -3px 6px rgba(0,0,0,0.22), 0 3px 6px rgba(0,0,0,0.45);
+    border: 1px solid #a89f88;
   }
   .checker.b {
-    background: radial-gradient(circle at 35% 30%, #5a5a64, #26262e 60%, #101014);
-    box-shadow: inset 0 -2px 4px rgba(0,0,0,0.6), 0 2px 4px rgba(0,0,0,0.45);
-    border: 1px solid #000;
+    background: radial-gradient(circle at 35% 30%, #b9c2d4, #6d7890 42%, #3a4356 72%, #232a38 100%);
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,0.18), inset 0 -3px 6px rgba(0,0,0,0.5), 0 3px 6px rgba(0,0,0,0.5);
+    border: 1px solid #12151c;
   }
   .count-badge {
     margin-top: 4px; background: rgba(0,0,0,0.65); color: #fff;
@@ -144,7 +152,7 @@
   @keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
 
   .midcell { position: relative; display: flex; flex-direction: column; cursor: pointer;
-    background: linear-gradient(#4c2f16, #3a2410); }
+    background: linear-gradient(#6b4523, #523317); }
   .midcell.urgent { box-shadow: inset 0 0 0 3px var(--gold); animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.5); } }
   .barstack { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 2px; padding: 6px 0; pointer-events: none; }
@@ -197,6 +205,8 @@
     <div id="controls">
       <button id="btn-double">Double</button>
       <button id="btn-hint">Hint</button>
+      <button id="btn-undo" title="Take back your last move">Undo</button>
+      <button id="btn-fs" title="Fullscreen">⛶</button>
       <button id="btn-new">New Game</button>
       <button id="btn-sound" title="Toggle sound">🔊</button>
     </div>
@@ -204,7 +214,7 @@
   <div id="hint-chips"></div>
   <div id="board"></div>
   <div id="message"></div>
-  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); the computer travels the reverse circuit.</footer>
+  <footer>You are white (bottom-right home, points 1–6). Tap a point to select it, then tap a glowing destination. Tap the bar to re-enter when hit. White travels 24→1 (top row right-to-left, bottom row left-to-right); the computer travels the reverse circuit. Undo takes back your last move (after the computer replies, it takes back the whole exchange).</footer>
 </div>
 <div id="overlay" class="hidden">
   <div id="overlay-box">
@@ -245,17 +255,21 @@ function entryIdx(player, die) {
 
 function canBearOff(board, player, srcIdx, die) {
   const p = srcIdx + 1;
+  // Official rule: a die may bear off a checker from point p only if p == die
+  // (exact), or p < die AND no own checker sits on a point above p — i.e. an
+  // overshoot die must be used on the highest occupied point (the checker
+  // farthest from being borne off). Black is the mirror image.
   if (player === WHITE) {
     if (p === die) return true;
     if (p < die) {
-      for (let i = 0; i < srcIdx; i++) if (board[i] > 0) return false;
+      for (let i = srcIdx + 1; i < 6; i++) if (board[i] > 0) return false;
       return true;
     }
     return false;
   } else {
     if (p + die === 25) return true;
     if (p + die > 25) {
-      for (let i = srcIdx + 1; i < 24; i++) if (board[i] < 0) return false;
+      for (let i = 0; i < srcIdx; i++) if (board[i] < 0) return false;
       return true;
     }
     return false;
@@ -574,16 +588,18 @@ function runFlights(list, cb) {
 function animateDiceRoll(faces, cb) {
   const el = $("#dice");
   sfx.dice();
+  el.classList.add("tumbling");
   let n = 0;
   const tick = () => {
     el.innerHTML = faces.map(() => "<span>" + DIE_FACES[rollDie()] + "</span>").join("");
     n++;
-    if (n >= 12) {
+    if (n >= 16) {
+      el.classList.remove("tumbling");
       el.innerHTML = faces.map((d) => '<span class="pop">' + DIE_FACES[d] + "</span>").join("");
       cb();
       return;
     }
-    setTimeout(tick, 55 + n * 9);  // decelerating settle, like dice slowing down
+    setTimeout(tick, 45 + n * 10);  // decelerating settle, like dice slowing down
   };
   tick();
 }
@@ -598,6 +614,39 @@ const G = {
   over: false,
   busy: false,
 };
+
+// ---- undo history ----
+// undoStack: snapshots taken before each of the human's moves this turn.
+// turnStarts: snapshot at the start of each human turn (after the roll).
+let undoStack = [];
+let turnStarts = [];
+function clonePos(p) { return { board: p.board.slice(), bar: p.bar.slice(), off: p.off.slice() }; }
+function snap() { return { pos: clonePos(G.pos), diceRem: G.diceRem.slice(), cube: G.cube }; }
+
+function undo() {
+  if (G.over) return;
+  if (G.turn === WHITE && undoStack.length) {
+    // take back the human's last move within this turn
+    const s = undoStack.pop();
+    G.pos = s.pos; G.diceRem = s.diceRem; G.cube = s.cube;
+    G.selected = null; legalKey = null;
+    hideHints();
+    render(); renderDice();
+    setStatus("Your turn — move taken back.", "you");
+    return;
+  }
+  if (turnStarts.length > 1) {
+    // take back the whole last exchange (human turn + computer reply)
+    turnStarts.pop();
+    const s = turnStarts[turnStarts.length - 1];
+    G.pos = clonePos(s.pos); G.diceRem = s.diceRem.slice(); G.cube = s.cube;
+    G.turn = WHITE; G.selected = null; G.over = false;
+    legalKey = null; undoStack.length = 0;
+    hideHints();
+    render(); renderDice();
+    setStatus("Your turn — last exchange taken back.", "you");
+  }
+}
 
 let legalKey = null, legalCache = [];
 function currentLegal() {
@@ -734,6 +783,8 @@ function render() {
   $("#hud-comp").textContent = String(G.match[BLACK]);
   $("#btn-double").disabled = (G.turn !== WHITE || G.over || G.cube >= 64);
   $("#btn-hint").disabled = (G.turn !== WHITE || G.over);
+  $("#btn-undo").disabled = (G.over || G.busy || G.turn !== WHITE ||
+    (undoStack.length === 0 && turnStarts.length <= 1));
 }
 
 function renderTrayStack(container, count, cls) {
@@ -862,6 +913,7 @@ function playHumanMove(mv) {
 }
 
 function commitMove(player, src, dst, die, hit) {
+  if (player === WHITE) undoStack.push(snap());
   const i = G.diceRem.indexOf(die);
   if (i >= 0) G.diceRem.splice(i, 1);
   G.pos = applyMove(G.pos, player, src, dst);
@@ -930,6 +982,8 @@ function startHumanTurn() {
   G.selected = null;
   const d1 = rollDie(), d2 = rollDie();
   G.diceRem = (d1 === d2) ? [d1, d1, d1, d1] : [d1, d2];
+  turnStarts.push(snap());
+  undoStack.length = 0;
   animateDiceRoll(G.diceRem, () => {
     if (G.over) return;
     setStatus("Your turn — you rolled " + d1 + " and " + d2 + (d1 === d2 ? " (doubles! 4 moves)" : ""), "you");
@@ -1046,6 +1100,8 @@ function newGame() {
   G.over = false;
   G.selected = null;
   G.diceRem = [];
+  undoStack = [];
+  turnStarts = [];
   legalKey = null;
   hideHints();
   setMessage("");
@@ -1064,6 +1120,11 @@ window.addEventListener("error", (e) => {
 });
 $("#btn-double").addEventListener("click", offerDouble);
 $("#btn-hint").addEventListener("click", toggleHints);
+$("#btn-undo").addEventListener("click", undo);
+$("#btn-fs").addEventListener("click", () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+});
 $("#btn-new").addEventListener("click", () => {
   if (confirm("Start a new game? (Match score is kept.)")) newGame();
 });

@@ -10,13 +10,15 @@ def make_board(cells):
         b[i] = v
     return (tuple(b), (0, 0), (0, 0))
 
-# --- white bear-off overshoot ---
+# --- white bear-off overshoot (official rule: an overshoot die must be used
+# on the HIGHEST occupied point; a lower point may not be used while a higher
+# one is occupied) ---
 pos = make_board({0: 1, 2: 1})            # points 1 and 3
-assert bg.can_bear_off(pos[0], bg.WHITE, 0, 6) == True,  "overshoot from lowest point always allowed"
-assert bg.can_bear_off(pos[0], bg.WHITE, 2, 6) == False, "overshoot from 3 blocked while point 1 occupied"
+assert bg.can_bear_off(pos[0], bg.WHITE, 2, 6) == True,  "overshoot die bears off highest occupied point (3)"
+assert bg.can_bear_off(pos[0], bg.WHITE, 0, 6) == False, "overshoot from 1 blocked while point 3 occupied"
 pos = make_board({2: 1})
-assert bg.can_bear_off(pos[0], bg.WHITE, 2, 6) == True,  "overshoot allowed once lower points empty"
-# exact bear-off always allowed, even with checkers on lower points
+assert bg.can_bear_off(pos[0], bg.WHITE, 2, 6) == True,  "overshoot allowed once higher points empty"
+# exact bear-off always allowed, even with checkers on other points
 pos = make_board({0: 1, 5: 1})            # points 1 and 6
 assert bg.can_bear_off(pos[0], bg.WHITE, 5, 6) == True,  "exact bear-off from 6 with a 6"
 assert bg.can_bear_off(pos[0], bg.WHITE, 5, 3) == False, "smaller die must move on board"
@@ -24,11 +26,13 @@ assert bg.can_bear_off(pos[0], bg.WHITE, 5, 3) == False, "smaller die must move 
 # --- black bear-off overshoot (mirror) ---
 pos = make_board({23: -1, 21: -1})        # points 24 and 22
 assert bg.can_bear_off(pos[0], bg.BLACK, 23, 1) == True,  "exact black bear-off 24+1=25"
-assert bg.can_bear_off(pos[0], bg.BLACK, 21, 4) == False, "black overshoot blocked while point 24 occupied"
+assert bg.can_bear_off(pos[0], bg.BLACK, 21, 4) == True,  "black overshoot die bears off farthest-from-off point (22)"
+assert bg.can_bear_off(pos[0], bg.BLACK, 23, 4) == False, "black nearer point blocked while farther one occupied"
 pos = make_board({21: -1})
 assert bg.can_bear_off(pos[0], bg.BLACK, 21, 4) == True,  "black overshoot allowed when higher points empty"
 pos = make_board({18: -1, 20: -1})        # points 19 and 21
-assert bg.can_bear_off(pos[0], bg.BLACK, 20, 5) == True,  "black overshoot from 21 with 5 allowed (22-24 empty)"
+assert bg.can_bear_off(pos[0], bg.BLACK, 20, 5) == False, "black overshoot blocked while point 19 occupied"
+assert bg.can_bear_off(pos[0], bg.BLACK, 18, 6) == True,  "black exact bear-off 19+6=25"
 assert bg.can_bear_off(pos[0], bg.BLACK, 20, 2) == False, "black 21+2=23 is an on-board move, not bear-off"
 
 # --- premature bear-off gate: all checkers must be home first ---
@@ -41,7 +45,12 @@ b = [0] * 24; b[2] = 1; b[4] = 1           # white points 3 and 5 (all home)
 pos = (tuple(b), (0, 0), (0, 0))
 mv = bg.legal_moves(pos, bg.WHITE, [5])
 assert any(s == 4 and d == bg.OFF for (s, d, die) in mv), "exact bear-off once all home"
-assert any(s == 2 and d == bg.OFF for (s, d, die) in mv), "overshoot bear-off once all home"
+assert not any(s == 2 and d == bg.OFF for (s, d, die) in mv), "overshoot die stays on the highest occupied point"
+b = [0] * 24; b[0] = 1; b[2] = 1          # white points 1 and 3
+pos = (tuple(b), (0, 0), (0, 0))
+mv = bg.legal_moves(pos, bg.WHITE, [6])
+assert any(s == 2 and d == bg.OFF for (s, d, die) in mv), "overshoot die bears off highest point"
+assert not any(s == 0 and d == bg.OFF for (s, d, die) in mv), "lower point blocked while higher occupied"
 b = [0] * 24; b[21] = -1; b[13] = -1       # black points 22 and 14
 pos = (tuple(b), (0, 0), (0, 0))
 mv = bg.legal_moves(pos, bg.BLACK, [5])
@@ -50,7 +59,12 @@ b = [0] * 24; b[19] = -1; b[21] = -1       # black points 20 and 22 (all home)
 pos = (tuple(b), (0, 0), (0, 0))
 mv = bg.legal_moves(pos, bg.BLACK, [5])
 assert any(s == 19 and d == bg.OFF for (s, d, die) in mv), "black exact bear-off once all home"
-assert any(s == 21 and d == bg.OFF for (s, d, die) in mv), "black overshoot bear-off once all home"
+assert not any(s == 21 and d == bg.OFF for (s, d, die) in mv), "black overshoot die stays on highest occupied point"
+b = [0] * 24; b[18] = -1; b[20] = -1      # black points 19 and 21
+pos = (tuple(b), (0, 0), (0, 0))
+mv = bg.legal_moves(pos, bg.BLACK, [6])
+assert any(s == 18 and d == bg.OFF for (s, d, die) in mv), "black overshoot die bears off highest point"
+assert not any(s == 20 and d == bg.OFF for (s, d, die) in mv), "black lower point blocked while higher occupied"
 
 # --- forced bar entry ---
 pos = (tuple([0] * 24), (2, 0), (0, 0))

@@ -20,10 +20,11 @@ function total(pos, player) {
   return onBoard + pos.bar[player] + pos.off[player];
 }
 
-// white bear-off overshoot
+// white bear-off overshoot (official: overshoot die bears off the HIGHEST
+// occupied point; a lower point is blocked while a higher one is occupied)
 let pos = makeBoard({ 0: 1, 2: 1 });
-if (api.canBearOff(pos.board, WHITE, 0, 6) !== true) throw "FAIL: white overshoot from lowest";
-if (api.canBearOff(pos.board, WHITE, 2, 6) !== false) throw "FAIL: white overshoot blocked";
+if (api.canBearOff(pos.board, WHITE, 2, 6) !== true) throw "FAIL: overshoot must bear off highest point";
+if (api.canBearOff(pos.board, WHITE, 0, 6) !== false) throw "FAIL: lower point blocked while higher occupied";
 pos = makeBoard({ 2: 1 });
 if (api.canBearOff(pos.board, WHITE, 2, 6) !== true) throw "FAIL: white overshoot free";
 pos = makeBoard({ 0: 1, 5: 1 });
@@ -33,11 +34,13 @@ if (api.canBearOff(pos.board, WHITE, 5, 3) !== false) throw "FAIL: small die on 
 // black bear-off overshoot (mirror)
 pos = makeBoard({ 23: -1, 21: -1 });
 if (api.canBearOff(pos.board, BLACK, 23, 1) !== true) throw "FAIL: exact black bear-off";
-if (api.canBearOff(pos.board, BLACK, 21, 4) !== false) throw "FAIL: black overshoot blocked";
+if (api.canBearOff(pos.board, BLACK, 21, 4) !== true) throw "FAIL: black overshoot die must bear off farthest-from-off point";
+if (api.canBearOff(pos.board, BLACK, 23, 4) !== false) throw "FAIL: black nearer point blocked while farther occupied";
 pos = makeBoard({ 21: -1 });
 if (api.canBearOff(pos.board, BLACK, 21, 4) !== true) throw "FAIL: black overshoot free";
 pos = makeBoard({ 18: -1, 20: -1 });
-if (api.canBearOff(pos.board, BLACK, 20, 5) !== true) throw "FAIL: black overshoot from 21";
+if (api.canBearOff(pos.board, BLACK, 20, 5) !== false) throw "FAIL: black overshoot blocked while 19 occupied";
+if (api.canBearOff(pos.board, BLACK, 18, 6) !== true) throw "FAIL: black exact bear-off";
 if (api.canBearOff(pos.board, BLACK, 20, 2) !== false) throw "FAIL: black on-board move not bear-off";
 
 // premature bear-off gate: all checkers must be home first
@@ -53,7 +56,14 @@ if (api.canBearOff(pos.board, BLACK, 20, 2) !== false) throw "FAIL: black on-boa
   const p = { board: b, bar: [0, 0], off: [0, 0] };
   const mv = api.legalMoves(p, WHITE, [5]);
   if (!mv.some(e => e[0] === 4 && e[1] === OFF)) throw "FAIL: exact bear-off once all home";
-  if (!mv.some(e => e[0] === 2 && e[1] === OFF)) throw "FAIL: overshoot bear-off once all home";
+  if (mv.some(e => e[0] === 2 && e[1] === OFF)) throw "FAIL: overshoot must stay on highest occupied point";
+}
+{
+  const b = new Array(24).fill(0); b[0] = 1; b[2] = 1;     // white 1 and 3
+  const p = { board: b, bar: [0, 0], off: [0, 0] };
+  const mv = api.legalMoves(p, WHITE, [6]);
+  if (!mv.some(e => e[0] === 2 && e[1] === OFF)) throw "FAIL: overshoot bears off highest point";
+  if (mv.some(e => e[0] === 0 && e[1] === OFF)) throw "FAIL: lower point blocked while higher occupied";
 }
 {
   const b = new Array(24).fill(0); b[21] = -1; b[13] = -1; // black 22 and 14
@@ -66,7 +76,14 @@ if (api.canBearOff(pos.board, BLACK, 20, 2) !== false) throw "FAIL: black on-boa
   const p = { board: b, bar: [0, 0], off: [0, 0] };
   const mv = api.legalMoves(p, BLACK, [5]);
   if (!mv.some(e => e[0] === 19 && e[1] === OFF)) throw "FAIL: black exact bear-off once all home";
-  if (!mv.some(e => e[0] === 21 && e[1] === OFF)) throw "FAIL: black overshoot bear-off once all home";
+  if (mv.some(e => e[0] === 21 && e[1] === OFF)) throw "FAIL: black overshoot must stay on highest point";
+}
+{
+  const b = new Array(24).fill(0); b[18] = -1; b[20] = -1; // black 19 and 21
+  const p = { board: b, bar: [0, 0], off: [0, 0] };
+  const mv = api.legalMoves(p, BLACK, [6]);
+  if (!mv.some(e => e[0] === 18 && e[1] === OFF)) throw "FAIL: black overshoot bears off highest point";
+  if (mv.some(e => e[0] === 20 && e[1] === OFF)) throw "FAIL: black lower point blocked while higher occupied";
 }
 
 // forced bar entry
